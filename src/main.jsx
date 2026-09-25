@@ -52,6 +52,9 @@ const TeacherReviewHistory = lazy(() => import("./Pages/client/teacherReviewHist
 const TeacherQueue = lazy(() => import("./Pages/teacher/TeacherQueueView"));
 const TeacherReviewManager = lazy(() => import("./Pages/admin/teacherReviewManager"));
 const Weakness = lazy(() => import("./Pages/client/Weakness"));
+const ClozeListPage = lazy(() => import("./Pages/client/cloze/ClozeListPage"));
+const ClozePlayer = lazy(() => import("./Pages/client/cloze/ClozePlayer"));
+const ClozeResultPage = lazy(() => import("./Pages/client/cloze/ClozeResultPage"));
 
 // Loading fallback component
 const LoadingFallback = () => (
@@ -103,6 +106,9 @@ const router = createBrowserRouter([
           { path: "grammar/:idGrammar", element: <LazyRoute Component={GrammarTopic} /> },
           { path: "grammar-practice", element: <LazyRoute Component={GrammarPractice} /> },
           { path: "vocab-daily", element: <LazyRoute Component={VocabDaily} /> },
+          { path: "cloze", element: <LazyRoute Component={ClozeListPage} /> },
+          { path: "cloze/:idPassage", element: <LazyRoute Component={ClozePlayer} /> },
+          { path: "cloze/:idPassage/result/:idAttempt", element: <LazyRoute Component={ClozeResultPage} /> },
           { path: "study-planner", element: <LazyRoute Component={StudyPlanner} /> },
           { path: "teacher-review-history", element: <LazyRoute Component={TeacherReviewHistory} /> },
           { path: "subscription", element: <LazyRoute Component={SubscriptionPage} /> },

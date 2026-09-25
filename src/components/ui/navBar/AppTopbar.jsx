@@ -23,6 +23,7 @@ import {
   Search,
   Cookie,
   Crown,
+  PencilLine,
 } from "lucide-react";
 const ChatBotWidget = lazy(() => import("./chatBotWidget"));
 import Cookies from "js-cookie";
@@ -120,6 +121,7 @@ const STUDENT_LINKS = [
   { name: "Diễn đàn", href: "/forum", icon: BarChart3 },
   { name: "Từ Vựng", href: "/vocabulary", icon: BookMarked },
   { name: "Ngữ pháp", href: "/grammar", icon: Album },
+  { name: "Cloze", href: "/cloze", icon: PencilLine },
   { name: "Lộ trình", href: "/study-planner", icon: Route },
 ];
 
