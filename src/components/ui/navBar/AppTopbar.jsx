@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Home,
   BookOpen,
+  BookText,
   BarChart3,
   BookMarked,
   Menu,
@@ -23,7 +24,7 @@ import {
   Search,
   Cookie,
   Crown,
-  PencilLine,
+  Library,
 } from "lucide-react";
 const ChatBotWidget = lazy(() => import("./chatBotWidget"));
 import Cookies from "js-cookie";
@@ -121,7 +122,6 @@ const STUDENT_LINKS = [
   { name: "Diễn đàn", href: "/forum", icon: BarChart3 },
   { name: "Từ Vựng", href: "/vocabulary", icon: BookMarked },
   { name: "Ngữ pháp", href: "/grammar", icon: Album },
-  { name: "Cloze", href: "/cloze", icon: PencilLine },
   { name: "Lộ trình", href: "/study-planner", icon: Route },
 ];
 
@@ -133,6 +133,8 @@ const TEACHER_LINKS = [
   { name: "Duyệt bài", href: "/teacher/moderation", icon: ShieldCheck },
   //{ name: "Danh sách", href: "/teacher/userList", icon: Users2 },
   { name: "Chấm bài", href: "/teacher/teacher-review", icon: ClipboardCheck },
+  { name: "Quản lý Cloze", href: "/teacher/cloze", icon: BookText },
+  { name: "Vocab Pool", href: "/teacher/vocab-pool", icon: Library },
 ];
 
 const ADMIN_LINKS = [
@@ -142,6 +144,8 @@ const ADMIN_LINKS = [
   { name: "Content", href: "/admin/testManager", icon: FileStack },
   { name: "Chấm bài", href: "/admin/teacher-review", icon: ClipboardCheck },
   { name: "Gói đăng ký", href: "/admin/subscriptions", icon: Crown },
+  { name: "Quản lý Cloze", href: "/admin/cloze", icon: BookText },
+  { name: "Vocab Pool", href: "/admin/vocab-pool", icon: Library },
 ];
 
 /* ------------------------------------------------------------------------- */
