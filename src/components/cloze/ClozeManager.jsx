@@ -169,8 +169,11 @@ const ClozeManager = () => {
 
   const summarizeBlank = (b) => {
     if (b.correctAnswer) return b.correctAnswer;
-    if (b.idVocabSeed) return seedWordById.get(b.idVocabSeed) ?? "(seed)";
-    return "—";
+    if (b.idVocabSeed) {
+      const word = seedWordById.get(b.idVocabSeed);
+      if (word) return word;
+    }
+    return <span className="text-[#94a3b8]">(none)</span>;
   };
 
   const columns = [
