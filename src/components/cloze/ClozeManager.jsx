@@ -107,8 +107,13 @@ const ClozeManager = () => {
       message.error("Title và Passage text là bắt buộc");
       return;
     }
+    const placeholderCount = (passageText.match(/\{\{\s*\d+\s*\}\}/g) ?? []).length;
+    if (placeholderCount === 0) {
+      message.error("Cần ít nhất 1 placeholder {{N}} trong passage text");
+      return;
+    }
     if (blanks.length === 0) {
-      message.error("Cần ít nhất 1 blank");
+      message.error("Cần nhập đáp án cho ít nhất 1 blank");
       return;
     }
     const dto = {
