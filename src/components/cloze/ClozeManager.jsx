@@ -86,8 +86,18 @@ const ClozeManager = () => {
 
   const openCreate = () => {
     setEditing(null);
-    setTitle(""); setPassageText(""); setDifficulty(1); setIdTopic(undefined);
-    setBlanks([]); setImageFile(null); setImageRemoved(false);
+    setTitle("");
+    // Pre-fill a 2-blank sample so the auto-detected answer fields render
+    // immediately — empty modal feels broken.
+    setPassageText("The {{1}} of {{2}} has increased significantly in recent years.");
+    setDifficulty(1);
+    setIdTopic(undefined);
+    setBlanks([
+      { position: 1, kind: "text", correctAnswer: "", idVocabSeed: undefined },
+      { position: 2, kind: "text", correctAnswer: "", idVocabSeed: undefined },
+    ]);
+    setImageFile(null);
+    setImageRemoved(false);
     setModalOpen(true);
   };
 
