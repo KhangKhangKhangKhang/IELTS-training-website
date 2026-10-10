@@ -4,6 +4,7 @@ import {
 } from "antd";
 import { PlusOutlined, EditOutlined, DeleteOutlined } from "@ant-design/icons";
 import { getAdminTopicsAPI } from "@/services/apiTopic";
+import { listVocabSeedsAPI } from "@/services/apiVocabPool";
 import {
   createAdminClozePassageAPI,
   updateAdminClozePassageAPI,
@@ -12,22 +13,30 @@ import {
 } from "@/services/apiCloze";
 import PassageFormFields from "./PassageFormFields";
 
-// Internal blank → BE DTO CreateBlankDto: { position, correctAnswer }
+// Internal blank shape { kind, position, correctAnswer?, idVocabSeed? }
+// → BE DTO CreateBlankDto: text → { position, correctAnswer }
+//                       seed → { position, idVocabSeed }
 const blanksToDto = (blanks) =>
-  blanks.map((b) => ({
-    position: b.position,
-    correctAnswer: b.correctAnswer ?? "",
-  }));
+  blanks.map((b) => {
+    const base = { position: b.position };
+    if (b.kind === "seed" && b.idVocabSeed) {
+      return { ...base, idVocabSeed: b.idVocabSeed };
+    }
+    return { ...base, correctAnswer: b.correctAnswer ?? "" };
+  });
 
 // Map a BE blank row back to the internal shape.
 const blankFromRow = (b) => ({
   position: b.position,
+  kind: b.idVocabSeed ? "seed" : "text",
   correctAnswer: b.correctAnswer ?? "",
+  idVocabSeed: b.idVocabSeed ?? undefined,
 });
 
 const ClozeManager = () => {
   const [passages, setPassages] = useState([]);
   const [topics, setTopics] = useState([]);
+  const [vocabSeeds, setVocabSeeds] = useState([]);
   const [loading, setLoading] = useState(false);
   const [topicFilter, setTopicFilter] = useState(undefined);
   const [activeFilter, setActiveFilter] = useState(undefined);
@@ -59,11 +68,21 @@ const ClozeManager = () => {
       const res = await getAdminTopicsAPI();
       setTopics(res ?? []);
     } catch {
-      // ignore — empty topic list still works for filters
+      // ignore
+    }
+  };
+
+  const loadVocabSeeds = async () => {
+    try {
+      const res = await listVocabSeedsAPI({ limit: 100 });
+      setVocabSeeds(res.data ?? []);
+    } catch {
+      // ignore — form will still work with empty list
     }
   };
 
   useEffect(() => { loadTopics(); }, []);
+  useEffect(() => { loadVocabSeeds(); }, [modalOpen]);
   useEffect(() => { load(); }, [topicFilter]);
 
   const openCreate = () => {
@@ -229,6 +248,7 @@ const ClozeManager = () => {
               imageFile={imageFile} setImageFile={setImageFile}
               imageRemoved={imageRemoved} setImageRemoved={setImageRemoved}
               initialImageUrl={editing?.imageUrl}
+              vocabSeeds={vocabSeeds}
             />
           </Form>
         </Modal>

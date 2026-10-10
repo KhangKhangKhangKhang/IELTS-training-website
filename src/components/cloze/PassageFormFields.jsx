@@ -1,5 +1,5 @@
 import React, { useMemo, useEffect } from "react";
-import { Form, Input, Select, Upload, Button, Tag } from "antd";
+import { Form, Input, Select, Upload, Button, Radio, Tag } from "antd";
 import { UploadOutlined } from "@ant-design/icons";
 
 const { TextArea } = Input;
@@ -13,7 +13,6 @@ const DIFFICULTY_OPTIONS = [
 // Match {{1}}, {{2}}, etc. (positive integer). Whitespace inside braces allowed.
 const PLACEHOLDER_RE = /\{\{\s*(\d+)\s*\}\}/g;
 
-// Find a short context snippet around the first occurrence of a given placeholder.
 const findContext = (text, position) => {
   const re = new RegExp(`\\{\\{\\s*${position}\\s*\\}\\}`);
   const m = text.match(re);
@@ -27,19 +26,25 @@ const findContext = (text, position) => {
   return snippet;
 };
 
-const defaultBlank = (position) => ({ position, correctAnswer: "" });
+const defaultBlank = (position) => ({
+  position,
+  kind: "text",
+  correctAnswer: "",
+  idVocabSeed: undefined,
+});
 
 /**
  * Shared passage form fields. Caller owns state; this just binds inputs.
  *
- * UX model: the teacher types the passage text with `{{1}}`, `{{2}}`, ... placeholders
- * (just like a student would see during the test). For each unique placeholder
- * the component auto-renders an inline answer input right below the text area —
- * position comes from the placeholder number, so the teacher never types it.
+ * UX model: the teacher types the passage text with `{{1}}`, `{{2}}`, ...
+ * placeholders (just like a student would see during the test). For each
+ * unique placeholder the component auto-renders an inline answer row right
+ * below the text area. Each row has a Text / VocabSeed mode toggle:
+ *   - text:  free-form answer (correctAnswer)
+ *   - seed:  answer is a VocabSeed from the pool (idVocabSeed)
  *
- * Blank shape (owned by caller): { position: number, correctAnswer: string }
- *
- * On submit, caller maps blanks to DTO: [{ position, correctAnswer }, ...]
+ * Blank shape (owned by caller):
+ *   { position, kind: "text"|"seed", correctAnswer?: string, idVocabSeed?: string }
  */
 const PassageFormFields = ({
   title, setTitle,
@@ -51,6 +56,7 @@ const PassageFormFields = ({
   imageFile, setImageFile,
   imageRemoved, setImageRemoved,
   initialImageUrl,
+  vocabSeeds = [],
 }) => {
   // Extract unique positions from passageText, sorted ascending.
   const positions = useMemo(() => {
@@ -69,9 +75,7 @@ const PassageFormFields = ({
   // preserved (matched by position).
   useEffect(() => {
     const byPosition = new Map(blanks.map((b) => [b.position, b]));
-    const next = positions.map(
-      (pos) => byPosition.get(pos) ?? defaultBlank(pos),
-    );
+    const next = positions.map((p) => byPosition.get(p) ?? defaultBlank(p));
     const sameLength = next.length === blanks.length;
     const sameOrder = next.every(
       (b, i) => blanks[i] && blanks[i].position === b.position,
@@ -90,6 +94,11 @@ const PassageFormFields = ({
       return [...current, { ...defaultBlank(position), ...patch }];
     });
   };
+
+  const vocabSeedOptions = vocabSeeds.map((s) => ({
+    label: s.meaning ? `${s.word} — ${s.meaning}` : s.word,
+    value: s.idSeed,
+  }));
 
   return (
     <>
@@ -181,7 +190,7 @@ const PassageFormFields = ({
           <span className="text-xs text-[#64748b]">
             {positions.length === 0
               ? "Type at least one placeholder in the passage text above."
-              : "Each answer matches a placeholder in the passage."}
+              : "Each answer matches a placeholder in the passage. Toggle Text/VocabSeed to anchor a blank to a vocabulary seed."}
           </span>
         }
       >
@@ -209,14 +218,43 @@ const PassageFormFields = ({
                     >
                       {context}
                     </span>
+                    <Radio.Group
+                      value={blank.kind}
+                      onChange={(e) =>
+                        updateBlank(pos, {
+                          kind: e.target.value,
+                          ...(e.target.value === "text"
+                            ? { idVocabSeed: undefined }
+                            : { correctAnswer: "" }),
+                        })
+                      }
+                      optionType="button"
+                      size="small"
+                    >
+                      <Radio.Button value="text">Text</Radio.Button>
+                      <Radio.Button value="seed">VocabSeed</Radio.Button>
+                    </Radio.Group>
                   </div>
-                  <Input
-                    placeholder={`Answer for {{${pos}}}`}
-                    value={blank.correctAnswer ?? ""}
-                    onChange={(e) =>
-                      updateBlank(pos, { correctAnswer: e.target.value })
-                    }
-                  />
+                  {blank.kind === "text" ? (
+                    <Input
+                      placeholder={`Answer for {{${pos}}}`}
+                      value={blank.correctAnswer ?? ""}
+                      onChange={(e) =>
+                        updateBlank(pos, { correctAnswer: e.target.value })
+                      }
+                    />
+                  ) : (
+                    <Select
+                      allowClear
+                      showSearch
+                      optionFilterProp="label"
+                      placeholder="Select a VocabSeed"
+                      value={blank.idVocabSeed}
+                      onChange={(v) => updateBlank(pos, { idVocabSeed: v })}
+                      options={vocabSeedOptions}
+                      style={{ width: "100%" }}
+                    />
+                  )}
                 </div>
               );
             })}
