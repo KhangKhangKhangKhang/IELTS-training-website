@@ -12,7 +12,16 @@ import {
   toggleVerifyVocabSeedAPI,
 } from "@/services/apiVocabPool";
 
-const VOCAB_TYPE_OPTIONS = ["NOUN", "VERB", "ADJ", "ADV"].map(n => ({ label: n, value: n }));
+const VOCAB_TYPE_OPTIONS = [
+  "NOUN",
+  "VERB",
+  "ADJECTIVE",
+  "ADVERB",
+  "PHRASE",
+  "IDIOM",
+  "PREPOSITION",
+  "CONJUNCTION",
+].map((n) => ({ label: n, value: n }));
 
 const VocabPoolManager = () => {
   const [seeds, setSeeds] = useState([]);

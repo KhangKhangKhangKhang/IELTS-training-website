@@ -3,18 +3,39 @@ import {
   Table, Button, Modal, Form, Select, message, Popconfirm, Space, Spin, Tag,
 } from "antd";
 import { PlusOutlined, EditOutlined, DeleteOutlined } from "@ant-design/icons";
-import {
-  getAdminTopicsAPI,
-} from "@/services/apiTopic";
+import { getAdminTopicsAPI } from "@/services/apiTopic";
+import { listVocabSeedsAPI } from "@/services/apiVocabPool";
 import {
   createAdminClozePassageAPI,
   updateAdminClozePassageAPI,
+  getClozePassagesAPI,
+  deleteAdminClozePassageAPI,
 } from "@/services/apiCloze";
 import PassageFormFields from "./PassageFormFields";
+
+// Map internal blank shape {kind, position, correctAnswer?, idVocabSeed?}
+// to BE DTO CreateBlankDto shape: { position, correctAnswer? | idVocabSeed? }
+const blanksToDto = (blanks) =>
+  blanks.map((b) => {
+    const base = { position: b.position };
+    if (b.kind === "seed" && b.idVocabSeed) {
+      return { ...base, idVocabSeed: b.idVocabSeed };
+    }
+    return { ...base, correctAnswer: b.correctAnswer ?? "" };
+  });
+
+// Map a BE blank row back to the internal shape used by PassageFormFields.
+const blankFromRow = (b) => ({
+  position: b.position,
+  kind: b.idVocabSeed ? "seed" : "text",
+  correctAnswer: b.correctAnswer ?? "",
+  idVocabSeed: b.idVocabSeed ?? undefined,
+});
 
 const ClozeManager = () => {
   const [passages, setPassages] = useState([]);
   const [topics, setTopics] = useState([]);
+  const [vocabSeeds, setVocabSeeds] = useState([]);
   const [loading, setLoading] = useState(false);
   const [topicFilter, setTopicFilter] = useState(undefined);
   const [activeFilter, setActiveFilter] = useState(undefined);
@@ -32,7 +53,6 @@ const ClozeManager = () => {
   const load = async () => {
     setLoading(true);
     try {
-      const { getClozePassagesAPI } = await import("@/services/apiCloze");
       const pub = await getClozePassagesAPI({ idTopic: topicFilter });
       setPassages(pub.data ?? pub ?? []);
     } catch (e) {
@@ -51,7 +71,17 @@ const ClozeManager = () => {
     }
   };
 
+  const loadVocabSeeds = async () => {
+    try {
+      const res = await listVocabSeedsAPI({ limit: 100 });
+      setVocabSeeds(res.data ?? []);
+    } catch {
+      // ignore — form will still work with empty list
+    }
+  };
+
   useEffect(() => { loadTopics(); }, []);
+  useEffect(() => { loadVocabSeeds(); }, [modalOpen]);
   useEffect(() => { load(); }, [topicFilter]);
 
   const openCreate = () => {
@@ -67,13 +97,28 @@ const ClozeManager = () => {
     setPassageText(row.passageText);
     setDifficulty(row.difficulty ?? 1);
     setIdTopic(row.idTopic);
-    setBlanks((row.blanks ?? []).map((b) => ({ position: b.position, correctAnswer: b.correctAnswer ?? "" })));
+    setBlanks((row.blanks ?? []).map(blankFromRow));
     setImageFile(null); setImageRemoved(false);
     setModalOpen(true);
   };
 
   const handleSubmit = async () => {
-    const dto = { title, passageText, difficulty, idTopic, blanks, imageFile };
+    if (!title.trim() || !passageText.trim()) {
+      message.error("Title và Passage text là bắt buộc");
+      return;
+    }
+    if (blanks.length === 0) {
+      message.error("Cần ít nhất 1 blank");
+      return;
+    }
+    const dto = {
+      title: title.trim(),
+      passageText,
+      difficulty,
+      idTopic,
+      blanks: blanksToDto(blanks),
+      imageFile,
+    };
     if (imageRemoved) dto.imageRemoved = true;
     try {
       if (editing) {
@@ -92,7 +137,6 @@ const ClozeManager = () => {
 
   const handleDelete = async (idClozePassage) => {
     try {
-      const { deleteAdminClozePassageAPI } = await import("@/services/apiCloze");
       await deleteAdminClozePassageAPI(idClozePassage);
       message.success("Đã xoá");
       load();
@@ -192,6 +236,7 @@ const ClozeManager = () => {
               imageFile={imageFile} setImageFile={setImageFile}
               imageRemoved={imageRemoved} setImageRemoved={setImageRemoved}
               initialImageUrl={editing?.imageUrl}
+              vocabSeeds={vocabSeeds}
             />
           </Form>
         </Modal>
