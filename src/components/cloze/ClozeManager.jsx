@@ -163,10 +163,37 @@ const ClozeManager = () => {
     ? passages
     : passages.filter((p) => Boolean(p.isActive) === activeFilter);
 
+  const seedWordById = new Map(vocabSeeds.map((s) => [s.idSeed, s.word]));
+
+  const summarizeBlank = (b) => {
+    if (b.correctAnswer) return b.correctAnswer;
+    if (b.idVocabSeed) return seedWordById.get(b.idVocabSeed) ?? `(seed ${b.idVocabSeed.slice(0, 6)}…)`;
+    return "—";
+  };
+
   const columns = [
     { title: "Tiêu đề", dataIndex: "title", ellipsis: true },
     { title: "Chủ đề", dataIndex: "idTopic", render: (v) => topics.find((t) => t.idTopic === v)?.nameTopic ?? "—" },
     { title: "Độ khó", dataIndex: "difficulty" },
+    {
+      title: "Blanks",
+      dataIndex: "blanks",
+      render: (bs) => {
+        if (!Array.isArray(bs) || bs.length === 0) return <span className="text-[#94a3b8]">—</span>;
+        const preview = bs.slice(0, 3).map((b, i) => (
+          <span key={i} className="mr-1">
+            <Tag color="blue">{`{{${b.position}}}`}</Tag>
+            <span className="text-sm">{summarizeBlank(b)}</span>
+          </span>
+        ));
+        return (
+          <div className="flex flex-wrap items-center gap-y-1">
+            {preview}
+            {bs.length > 3 && <span className="text-xs text-[#64748b]">+{bs.length - 3} more</span>}
+          </div>
+        );
+      },
+    },
     {
       title: "Trạng thái",
       dataIndex: "isActive",
