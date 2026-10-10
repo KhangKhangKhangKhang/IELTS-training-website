@@ -8,7 +8,7 @@ import { listVocabSeedsAPI } from "@/services/apiVocabPool";
 import {
   createAdminClozePassageAPI,
   updateAdminClozePassageAPI,
-  getClozePassagesAPI,
+  getAdminClozePassagesAPI,
   deleteAdminClozePassageAPI,
 } from "@/services/apiCloze";
 import PassageFormFields from "./PassageFormFields";
@@ -54,8 +54,10 @@ const ClozeManager = () => {
   const load = async () => {
     setLoading(true);
     try {
-      const pub = await getClozePassagesAPI({ idTopic: topicFilter });
-      setPassages(pub.data ?? pub ?? []);
+      // Use admin endpoint so blanks include correctAnswer / idVocabSeed —
+      // the public /cloze/passages strips those for student safety.
+      const data = await getAdminClozePassagesAPI({ idTopic: topicFilter });
+      setPassages(data ?? []);
     } catch (e) {
       message.error(e?.response?.data?.message ?? "Lỗi tải passages");
     } finally {
