@@ -1,5 +1,5 @@
 import React, { useMemo, useEffect } from "react";
-import { Form, Input, Select, Upload, Button, Radio, Tag } from "antd";
+import { Form, Input, Select, Upload, Button, Tag } from "antd";
 import { UploadOutlined } from "@ant-design/icons";
 
 const { TextArea } = Input;
@@ -13,8 +13,7 @@ const DIFFICULTY_OPTIONS = [
 // Match {{1}}, {{2}}, etc. (positive integer). Whitespace inside braces allowed.
 const PLACEHOLDER_RE = /\{\{\s*(\d+)\s*\}\}/g;
 
-// Find a short context snippet (≤ 30 chars) around the first occurrence of a
-// given placeholder so the teacher can see where it lives in the passage.
+// Find a short context snippet around the first occurrence of a given placeholder.
 const findContext = (text, position) => {
   const re = new RegExp(`\\{\\{\\s*${position}\\s*\\}\\}`);
   const m = text.match(re);
@@ -28,20 +27,19 @@ const findContext = (text, position) => {
   return snippet;
 };
 
+const defaultBlank = (position) => ({ position, correctAnswer: "" });
+
 /**
  * Shared passage form fields. Caller owns state; this just binds inputs.
  *
  * UX model: the teacher types the passage text with `{{1}}`, `{{2}}`, ... placeholders
  * (just like a student would see during the test). For each unique placeholder
- * the component auto-renders an inline answer row right below the text area —
+ * the component auto-renders an inline answer input right below the text area —
  * position comes from the placeholder number, so the teacher never types it.
  *
- * Blank shape (owned by caller):
- *   { position: number, kind: "text" | "seed", correctAnswer?: string, idVocabSeed?: string }
+ * Blank shape (owned by caller): { position: number, correctAnswer: string }
  *
- * On submit, caller maps blanks to DTO shape:
- *   text: { position, correctAnswer }
- *   seed: { position, idVocabSeed }
+ * On submit, caller maps blanks to DTO: [{ position, correctAnswer }, ...]
  */
 const PassageFormFields = ({
   title, setTitle,
@@ -53,7 +51,6 @@ const PassageFormFields = ({
   imageFile, setImageFile,
   imageRemoved, setImageRemoved,
   initialImageUrl,
-  vocabSeeds = [],
 }) => {
   // Extract unique positions from passageText, sorted ascending.
   const positions = useMemo(() => {
@@ -67,22 +64,13 @@ const PassageFormFields = ({
     return [...seen].sort((a, b) => a - b);
   }, [passageText]);
 
-  // Sync the blanks array with detected positions:
-  //   - Keep existing entries whose position is still present, preserving their
-  //     kind/answer/seed (so we don't wipe a teacher's typed answer just because
-  //     they added or removed a different placeholder).
-  //   - Add new entries for positions that just appeared.
-  //   - Drop entries whose position no longer exists in the text.
+  // Sync the blanks array with detected positions so the submit-time payload
+  // has an entry for every {{N}} in the text. Existing typed answers are
+  // preserved (matched by position).
   useEffect(() => {
     const byPosition = new Map(blanks.map((b) => [b.position, b]));
     const next = positions.map(
-      (pos) =>
-        byPosition.get(pos) ?? {
-          position: pos,
-          kind: "text",
-          correctAnswer: "",
-          idVocabSeed: undefined,
-        },
+      (pos) => byPosition.get(pos) ?? defaultBlank(pos),
     );
     const sameLength = next.length === blanks.length;
     const sameOrder = next.every(
@@ -92,15 +80,16 @@ const PassageFormFields = ({
   }, [positions, blanks, setBlanks]);
 
   const updateBlank = (position, patch) => {
-    setBlanks((current) =>
-      current.map((b) => (b.position === position ? { ...b, ...patch } : b)),
-    );
+    setBlanks((current) => {
+      const exists = current.some((b) => b.position === position);
+      if (exists) {
+        return current.map((b) =>
+          b.position === position ? { ...b, ...patch } : b,
+        );
+      }
+      return [...current, { ...defaultBlank(position), ...patch }];
+    });
   };
-
-  const vocabSeedOptions = vocabSeeds.map((s) => ({
-    label: s.meaning ? `${s.word} — ${s.meaning}` : s.word,
-    value: s.idSeed,
-  }));
 
   return (
     <>
@@ -203,12 +192,7 @@ const PassageFormFields = ({
         ) : (
           <div className="space-y-3">
             {positions.map((pos) => {
-              const blank = blanks.find((b) => b.position === pos) ?? {
-                position: pos,
-                kind: "text",
-                correctAnswer: "",
-                idVocabSeed: undefined,
-              };
+              const blank = blanks.find((b) => b.position === pos) ?? defaultBlank(pos);
               const context = findContext(passageText, pos);
               return (
                 <div
@@ -225,44 +209,14 @@ const PassageFormFields = ({
                     >
                       {context}
                     </span>
-                    <Radio.Group
-                      value={blank.kind}
-                      onChange={(e) =>
-                        updateBlank(pos, {
-                          kind: e.target.value,
-                          // Clear the field that doesn't apply when switching.
-                          ...(e.target.value === "text"
-                            ? { idVocabSeed: undefined }
-                            : { correctAnswer: "" }),
-                        })
-                      }
-                      optionType="button"
-                      size="small"
-                    >
-                      <Radio.Button value="text">Text</Radio.Button>
-                      <Radio.Button value="seed">VocabSeed</Radio.Button>
-                    </Radio.Group>
                   </div>
-                  {blank.kind === "text" ? (
-                    <Input
-                      placeholder={`Answer for {{${pos}}}`}
-                      value={blank.correctAnswer ?? ""}
-                      onChange={(e) =>
-                        updateBlank(pos, { correctAnswer: e.target.value })
-                      }
-                    />
-                  ) : (
-                    <Select
-                      allowClear
-                      showSearch
-                      optionFilterProp="label"
-                      placeholder="Select a VocabSeed"
-                      value={blank.idVocabSeed}
-                      onChange={(v) => updateBlank(pos, { idVocabSeed: v })}
-                      options={vocabSeedOptions}
-                      style={{ width: "100%" }}
-                    />
-                  )}
+                  <Input
+                    placeholder={`Answer for {{${pos}}}`}
+                    value={blank.correctAnswer ?? ""}
+                    onChange={(e) =>
+                      updateBlank(pos, { correctAnswer: e.target.value })
+                    }
+                  />
                 </div>
               );
             })}
