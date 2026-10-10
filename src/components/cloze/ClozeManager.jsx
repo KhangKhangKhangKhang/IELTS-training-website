@@ -13,25 +13,24 @@ import {
 } from "@/services/apiCloze";
 import PassageFormFields from "./PassageFormFields";
 
-// Internal blank shape { kind, position, correctAnswer?, idVocabSeed? }
-// → BE DTO CreateBlankDto: text → { position, correctAnswer }
-//                       seed → { position, idVocabSeed }
+// Internal blank shape: { position, correctAnswer } (text-only).
+// BE DTO CreateBlankDto: { position, correctAnswer }
 const blanksToDto = (blanks) =>
-  blanks.map((b) => {
-    const base = { position: b.position };
-    if (b.kind === "seed" && b.idVocabSeed) {
-      return { ...base, idVocabSeed: b.idVocabSeed };
-    }
-    return { ...base, correctAnswer: b.correctAnswer ?? "" };
-  });
+  blanks.map((b) => ({
+    position: b.position,
+    correctAnswer: b.correctAnswer ?? "",
+  }));
 
-// Map a BE blank row back to the internal shape.
-const blankFromRow = (b) => ({
-  position: b.position,
-  kind: b.idVocabSeed ? "seed" : "text",
-  correctAnswer: b.correctAnswer ?? "",
-  idVocabSeed: b.idVocabSeed ?? undefined,
-});
+// Map a BE blank row back to the internal shape. Legacy seed-mode rows
+// (idVocabSeed set, correctAnswer null) need their seed resolved to the
+// word so the form can show the actual answer.
+const blankFromRow = (b, seedWordById) => {
+  let answer = b.correctAnswer ?? "";
+  if (!answer && b.idVocabSeed) {
+    answer = seedWordById.get(b.idVocabSeed) ?? "";
+  }
+  return { position: b.position, correctAnswer: answer };
+};
 
 const ClozeManager = () => {
   const [passages, setPassages] = useState([]);
@@ -79,13 +78,18 @@ const ClozeManager = () => {
       const res = await listVocabSeedsAPI({ limit: 100 });
       setVocabSeeds(res.data ?? []);
     } catch {
-      // ignore — form will still work with empty list
+      // ignore
     }
   };
 
   useEffect(() => { loadTopics(); }, []);
-  useEffect(() => { loadVocabSeeds(); }, [modalOpen]);
+  useEffect(() => { loadVocabSeeds(); }, []);
   useEffect(() => { load(); }, [topicFilter]);
+
+  const seedWordById = useMemo(
+    () => new Map(vocabSeeds.map((s) => [s.idSeed, s.word])),
+    [vocabSeeds],
+  );
 
   const openCreate = () => {
     setEditing(null);
@@ -105,7 +109,7 @@ const ClozeManager = () => {
     setPassageText(row.passageText);
     setDifficulty(row.difficulty ?? 1);
     setIdTopic(row.idTopic);
-    setBlanks((row.blanks ?? []).map(blankFromRow));
+    setBlanks((row.blanks ?? []).map((b) => blankFromRow(b, seedWordById)));
     setImageFile(null);
     setImageRemoved(false);
     setModalOpen(true);
@@ -163,11 +167,9 @@ const ClozeManager = () => {
     ? passages
     : passages.filter((p) => Boolean(p.isActive) === activeFilter);
 
-  const seedWordById = new Map(vocabSeeds.map((s) => [s.idSeed, s.word]));
-
   const summarizeBlank = (b) => {
     if (b.correctAnswer) return b.correctAnswer;
-    if (b.idVocabSeed) return seedWordById.get(b.idVocabSeed) ?? `(seed ${b.idVocabSeed.slice(0, 6)}…)`;
+    if (b.idVocabSeed) return seedWordById.get(b.idVocabSeed) ?? "(seed)";
     return "—";
   };
 
@@ -277,7 +279,6 @@ const ClozeManager = () => {
               imageFile={imageFile} setImageFile={setImageFile}
               imageRemoved={imageRemoved} setImageRemoved={setImageRemoved}
               initialImageUrl={editing?.imageUrl}
-              vocabSeeds={vocabSeeds}
             />
           </Form>
         </Modal>
