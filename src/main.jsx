@@ -52,10 +52,13 @@ const TeacherReviewHistory = lazy(() => import("./Pages/client/teacherReviewHist
 const TeacherQueue = lazy(() => import("./Pages/teacher/TeacherQueueView"));
 const TeacherReviewManager = lazy(() => import("./Pages/admin/teacherReviewManager"));
 const Weakness = lazy(() => import("./Pages/client/Weakness"));
-const AdminClozeList = lazy(() => import("./Pages/admin/cloze/AdminClozeList"));
-const AdminVocabPool = lazy(() => import("./Pages/admin/vocab-pool/AdminVocabPool"));
-const TeacherClozeList = lazy(() => import("./Pages/teacher/cloze/TeacherClozeList"));
-const TeacherVocabPool = lazy(() => import("./Pages/teacher/vocab-pool/TeacherVocabPool"));
+const TopicPractice = lazy(() => import("./Pages/client/practice/TopicPractice"));
+const AdminTopicList = lazy(() => import("./Pages/admin/topics/AdminTopicList"));
+const AdminTopicEdit = lazy(() => import("./Pages/admin/topics/AdminTopicEdit"));
+const AdminPassageCreate = lazy(() => import("./Pages/admin/topics/AdminPassageCreate"));
+const AdminPassageEdit = lazy(() => import("./Pages/admin/topics/AdminPassageEdit"));
+const AdminVocabulary = lazy(() => import("./Pages/admin/vocabulary/AdminVocabulary"));
+const TeacherVocabulary = lazy(() => import("./Pages/teacher/vocabulary/TeacherVocabulary"));
 
 // Loading fallback component
 const LoadingFallback = () => (
@@ -107,6 +110,8 @@ const router = createBrowserRouter([
           { path: "grammar/:idGrammar", element: <LazyRoute Component={GrammarTopic} /> },
           { path: "grammar-practice", element: <LazyRoute Component={GrammarPractice} /> },
           { path: "vocab-daily", element: <LazyRoute Component={VocabDaily} /> },
+          { path: "vocab-daily/topic/:idTopic", element: <LazyRoute Component={TopicPractice} /> },
+          { path: "grammar-practice/topic/:idTopic", element: <LazyRoute Component={TopicPractice} /> },
           { path: "study-planner", element: <LazyRoute Component={StudyPlanner} /> },
           { path: "teacher-review-history", element: <LazyRoute Component={TeacherReviewHistory} /> },
           { path: "subscription", element: <LazyRoute Component={SubscriptionPage} /> },
@@ -144,8 +149,7 @@ const router = createBrowserRouter([
           { path: "grammar-practice", element: <LazyRoute Component={GrammarPractice} /> },
           { path: "moderation", element: <LazyRoute Component={ForumModeration} /> },
           { path: "teacher-review", element: <LazyRoute Component={TeacherQueue} /> },
-          { path: "cloze", element: <LazyRoute Component={TeacherClozeList} /> },
-          { path: "vocab-pool", element: <LazyRoute Component={TeacherVocabPool} /> },
+          { path: "vocabulary", element: <LazyRoute Component={TeacherVocabulary} /> },
         ],
       },
     ],
@@ -168,8 +172,17 @@ const router = createBrowserRouter([
           { path: "testManager/testCreate", element: <LazyRoute Component={TestCreate} /> },
           { path: "testManager/testEdit/:id", element: <LazyRoute Component={TestEdit} /> },
           { path: "teacher-review", element: <LazyRoute Component={TeacherReviewManager} /> },
-          { path: "cloze", element: <LazyRoute Component={AdminClozeList} /> },
-          { path: "vocab-pool", element: <LazyRoute Component={AdminVocabPool} /> },
+          { path: "topics", element: <LazyRoute Component={AdminTopicList} /> },
+          { path: "topics/:idTopic", element: <LazyRoute Component={AdminTopicEdit} /> },
+          {
+            path: "topics/:idTopic/passages/new",
+            element: <LazyRoute Component={AdminPassageCreate} />,
+          },
+          {
+            path: "topics/:idTopic/passages/:idPassage/edit",
+            element: <LazyRoute Component={AdminPassageEdit} />,
+          },
+          { path: "vocabulary", element: <LazyRoute Component={AdminVocabulary} /> },
         ],
       },
     ],
