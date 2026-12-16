@@ -137,13 +137,18 @@ const StatCard = ({ label, value, subtitle, subtitleClass, icon, circle, trend, 
 const Avatar = ({ name, avatar, color, size = 10 }) => {
   const initial = (name || "?").trim().charAt(0).toUpperCase();
   const dim = `${size === 9 ? 2.25 : size === 12 ? 3 : 2.5}rem`;
+  const isImageUrl = typeof avatar === "string" && /^(https?:\/\/|\/|data:image\/)/i.test(avatar.trim());
   return (
     <div
-      className={`${color || "bg-[#6366f1]"} text-white flex items-center justify-center text-base flex-none shadow-sm rounded-full`}
+      className={`${color || "bg-[#6366f1]"} text-white flex items-center justify-center text-base flex-none shadow-sm rounded-full overflow-hidden`}
       style={{ width: dim, height: dim }}
       aria-hidden="true"
     >
-      {avatar || initial}
+      {isImageUrl ? (
+        <img src={avatar} alt={name || "Avatar"} className="w-full h-full object-cover" />
+      ) : (
+        avatar || initial
+      )}
     </div>
   );
 };
@@ -275,22 +280,26 @@ const TeacherDashboard = () => {
 
   // Quick actions
   const quickActions = [
-    { icon: "📝", label: "Create test", hint: "Compose new test", to: "../testManager/testCreate" },
-    { icon: "📊", label: "Report", hint: "Analytics", to: "../forum" },
-    { icon: "✉️", label: "Invite students", hint: "Add students", to: "../userList" },
-    { icon: "💬", label: "Forum", hint: "Moderate", to: "../moderation" },
+    { icon: "📝", label: "Create test", hint: "Compose new test", to: "/teacher/testManager/testCreate" },
+    { icon: "📊", label: "Report", hint: "Grading queue", to: "/teacher/teacher-review" },
+    { icon: "✉️", label: "Invite students", hint: "Add students", to: "/teacher/userList" },
+    { icon: "💬", label: "Forum", hint: "Moderate", to: "/teacher/moderation" },
   ];
 
-  // Top performers with rank + growth placeholder
+  // Top performers with rank + preserved backend fields
   const topPerformersRanked = useMemo(
     () =>
       topPerformers.slice(0, 5).map((s, i) => ({
         rank: i + 1,
-        name: s.nameUser,
+        idUser: s.idUser || `top-${i}`,
+        nameUser: s.nameUser || s.name || "Unknown",
+        name: s.nameUser || s.name || "Unknown",
         avatar: s.avatar,
         avatarColor: AVATAR_PALETTE[i % AVATAR_PALETTE.length],
+        totalTestsTaken: Number(s.totalTestsTaken) || 0,
+        averageBandScore: Number(s.averageBandScore) || 0,
         band: Number(s.averageBandScore) || 0,
-        growth: 0, // not in API; UI can still show neutral badge
+        growth: 0,
       })),
     [topPerformers],
   );
@@ -337,7 +346,7 @@ const TeacherDashboard = () => {
             <StackedButton
               tone="indigo"
               size="md"
-              onClick={() => navigate("../testManager/testCreate")}
+              onClick={() => navigate("/teacher/testManager/testCreate")}
             >
               + Create new test
             </StackedButton>
@@ -524,7 +533,7 @@ const TeacherDashboard = () => {
                       <div
                         key={s.idTicket}
                         className="group flex items-center gap-3 p-3 rounded-xl border border-transparent hover:border-[#e0e7ff] hover:bg-[#fafbff] cursor-pointer transition-all"
-                        onClick={() => navigate("../teacher-review")}
+                        onClick={() => navigate("/teacher/teacher-review")}
                       >
                         <Avatar name={s.studentName} avatar={s.studentAvatar} />
                         <div className="flex-1 min-w-0">
@@ -560,7 +569,7 @@ const TeacherDashboard = () => {
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              navigate("../teacher-review");
+                              navigate("/teacher/teacher-review");
                             }}
                             className="px-3 py-1.5 rounded-lg bg-[#6366f1] text-white font-bold text-xs flex-none shadow-sm group-hover:bg-[#4f46e5] transition-colors"
                           >
@@ -626,7 +635,7 @@ const TeacherDashboard = () => {
               subtitle="Ranked by average band of completed tests"
               right={
                 <button
-                  onClick={() => navigate("../userList")}
+                  onClick={() => navigate("/teacher/userList")}
                   className="text-[12px] font-extrabold text-[#6366f1] hover:underline whitespace-nowrap"
                 >
                   View all →

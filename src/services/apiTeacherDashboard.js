@@ -13,6 +13,7 @@ export const getDashboardOverviewAPI = async () => {
     reviewsThisWeek: Number(data.reviewsThisWeek ?? 0),
     reviewsLastWeek: Number(data.reviewsLastWeek ?? 0),
     reviewsToday: Number(data.reviewsToday ?? 0),
+    topPerformer: data.topPerformer ?? null,
   };
 };
 

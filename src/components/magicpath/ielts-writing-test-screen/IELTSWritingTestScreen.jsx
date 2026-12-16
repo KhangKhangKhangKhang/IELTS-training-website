@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
-import { motion } from 'framer-motion';
-import { createWritingSubmissionAPI } from '@/services/apiWriting';
+import { examDurationSeconds } from '@/lib/examAttempt';
+import { useExamCountdown } from '@/lib/useExamCountdown';
+import { getWritingDraftAPI, saveWritingDraftAPI } from '@/services/apiWriting';
 import { FinishTestWritingAPI } from '@/services/apiDoTest';
 import { toast } from 'react-toastify';
 
@@ -31,7 +32,7 @@ function StackedButton({ children, tone = 'indigo', onClick, size = 'md', disabl
 
 const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-export const IELTSWritingTestScreen = ({ testData, testResultId, userId, writingTasks, initialAnswers, onSubmitSuccess }) => {
+export const IELTSWritingTestScreen = ({ testData, testResultId, userId, startedAt, writingTasks, initialAnswers, onSubmitSuccess }) => {
   // tasks: từ props hoặc testData
   const tasks = useMemo(() => {
     const raw = writingTasks || testData?.writingTasks || [];
@@ -60,7 +61,10 @@ export const IELTSWritingTestScreen = ({ testData, testResultId, userId, writing
     });
   }, [writingTasks, testData]);
 
-  const totalSeconds = (testData?.durationMinutes || 60) * 60;
+  const totalSeconds = examDurationSeconds(testData, 60);
+  const tasksReady = tasks.every(({ idWritingTask }) =>
+    idWritingTask && idWritingTask !== 'undefined' && !idWritingTask.startsWith('placeholder-')
+  );
 
   const [texts, setTexts] = useState(() => {
     const init = {};
@@ -73,63 +77,75 @@ export const IELTSWritingTestScreen = ({ testData, testResultId, userId, writing
     return init;
   });
   const [activeTaskId, setActiveTaskId] = useState(tasks[0]?.id || 1);
-  const [secondsLeft, setSecondsLeft] = useState(totalSeconds);
+  const secondsLeft = useExamCountdown(startedAt, totalSeconds);
   const [submitting, setSubmitting] = useState(false);
-  const autosaveRef = useRef(null);
+  const [draftReady, setDraftReady] = useState(false);
+  const edited = useRef(false);
+  const submittingRef = useRef(false);
+  const autoSubmitted = useRef(false);
+  const draftSave = useRef(Promise.resolve());
 
   const activeTask = tasks.find((t) => t.id === activeTaskId) || tasks[0];
   const text = texts[activeTaskId] || '';
-  const isTask2 = activeTask.minWords >= 250;
-  const targetWords = activeTask.minWords;
+  const isTask2 = (activeTask?.minWords ?? 0) >= 250;
+  const targetWords = activeTask?.minWords ?? 150;
   const wordCount = useMemo(() => (text.trim() === '' ? 0 : text.trim().split(/\s+/).length), [text]);
   const wordPct = Math.min(100, (wordCount / targetWords) * 100);
 
   const setText = useCallback((val) => {
+    edited.current = true;
     setTexts((prev) => ({ ...prev, [activeTaskId]: val }));
   }, [activeTaskId]);
 
-  // Timer
   useEffect(() => {
-    if (secondsLeft <= 0) {
-      handleSubmit();
-      return;
-    }
-    const t = setInterval(() => setSecondsLeft((s) => s - 1), 1000);
-    return () => clearInterval(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [secondsLeft]);
-
-  // Autosave (debounce 2s)
-  useEffect(() => {
-    if (!testResultId || !activeTaskId || !activeTask?.idWritingTask) return;
-    if (autosaveRef.current) clearTimeout(autosaveRef.current);
-    autosaveRef.current = setTimeout(() => {
-      const txt = texts[activeTaskId];
-      if (!txt) return;
-      createWritingSubmissionAPI(
-        {
-          idUser: userId,
-          idWritingTask: activeTask.idWritingTask,
-          submissionText: txt,
-          wordCount,
-        },
-        testResultId
-      ).catch((e) => {
-        console.warn('autosave writing failed', e);
+    if (!testResultId || !tasksReady) return;
+    let cancelled = false;
+    getWritingDraftAPI(testResultId)
+      .then((saved) => {
+        if (cancelled) return;
+        if (Array.isArray(saved)) {
+          const byTask = new Map(saved.map((item) => [item.idWritingTask, item.submissionText]));
+          setTexts((previous) => ({
+            ...previous,
+            ...Object.fromEntries(tasks
+              .filter((task) => byTask.has(task.idWritingTask))
+              .map((task) => [task.id, byTask.get(task.idWritingTask)])),
+          }));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) toast.error('Không thể tải bản nháp Writing.');
+      })
+      .finally(() => {
+        if (!cancelled) setDraftReady(true);
       });
-    }, 2000);
-    return () => { if (autosaveRef.current) clearTimeout(autosaveRef.current); };
-  }, [texts, activeTaskId, activeTask?.idWritingTask, testResultId, wordCount, userId]);
+    return () => { cancelled = true; };
+  }, [testResultId, tasks, tasksReady]);
 
-  const handleSubmit = async () => {
-    if (submitting) return;
+  const writingSubmissions = useMemo(() => tasks.map((task) => ({
+    idWritingTask: task.idWritingTask,
+    submissionText: texts[task.id] || '',
+  })), [tasks, texts]);
+
+  useEffect(() => {
+    if (!draftReady || !edited.current || submitting || !testResultId) return;
+    const timer = setTimeout(() => {
+      draftSave.current = draftSave.current
+        .then(() => {
+          if (!submittingRef.current) return saveWritingDraftAPI(testResultId, writingSubmissions);
+        })
+        .catch(() => toast.error('Không thể lưu bản nháp Writing.'));
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [draftReady, submitting, testResultId, writingSubmissions]);
+
+  const handleSubmit = useCallback(async () => {
+    if (!draftReady || submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const result = await FinishTestWritingAPI(testResultId, userId, {
-        writingSubmissions: tasks.map((t) => ({
-          idWritingTask: t.idWritingTask,
-          submissionText: texts[t.id] || '',
-        })),
+        writingSubmissions,
         duration: totalSeconds - secondsLeft,
       });
       toast.success('Nộp bài thành công!');
@@ -143,9 +159,16 @@ export const IELTSWritingTestScreen = ({ testData, testResultId, userId, writing
     } catch (e) {
       console.error('submit writing failed', e);
       toast.error('Nộp bài thất bại. Vui lòng thử lại.');
+      submittingRef.current = false;
       setSubmitting(false);
     }
-  };
+  }, [draftReady, onSubmitSuccess, secondsLeft, testResultId, totalSeconds, userId, writingSubmissions]);
+
+  useEffect(() => {
+    if (!draftReady || secondsLeft > 0 || autoSubmitted.current || submittingRef.current) return;
+    autoSubmitted.current = true;
+    void handleSubmit();
+  }, [draftReady, secondsLeft, handleSubmit]);
 
   if (!testData || tasks.length === 0) {
     return <div className="min-h-screen flex items-center justify-center text-[#64748b]">Không có bài tập nào.</div>;
@@ -165,7 +188,7 @@ export const IELTSWritingTestScreen = ({ testData, testResultId, userId, writing
 
           <div className="flex-1 flex justify-center min-w-[200px]">
             <div className="flex bg-[#f1f1f6] rounded-2xl p-1">
-              {tasks.map((t, idx) => (
+              {tasks.map((t) => (
                 <button
                   key={t.id}
                   onClick={() => setActiveTaskId(t.id)}
@@ -182,7 +205,7 @@ export const IELTSWritingTestScreen = ({ testData, testResultId, userId, writing
             <span>{fmt(secondsLeft)}</span>
           </div>
 
-          <StackedButton tone="coral" onClick={handleSubmit} disabled={submitting}>
+          <StackedButton tone="coral" onClick={handleSubmit} disabled={!draftReady || submitting}>
             {submitting ? 'Đang nộp...' : 'Nộp bài'}
           </StackedButton>
         </div>
@@ -233,6 +256,7 @@ export const IELTSWritingTestScreen = ({ testData, testResultId, userId, writing
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
+            disabled={!draftReady || submitting}
             placeholder={isTask2 ? 'Mở bài bằng cách giới thiệu chủ đề...' : 'Bắt đầu paraphrase đề bài...'}
             className="flex-1 px-8 py-6 outline-none resize-none text-base leading-[1.85] text-[#1e1b4b] placeholder-[#94a3b8] bg-white"
             style={{ fontFamily: 'Plus Jakarta Sans' }}

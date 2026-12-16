@@ -55,12 +55,20 @@ export const getPostsByUserAPI = async (idUser) => {
 };
 
 export const getModerationQueueAPI = async (idUser) => {
-  const res = await API.get(`/forum-post/moderation-queue/${idUser}`);
+  const resolved = resolveCurrentUserId(idUser);
+  if (!resolved) {
+    throw new Error("Missing user ID for moderation queue");
+  }
+  const res = await API.get(`/forum-post/moderation-queue/${resolved}`);
   return res.data;
 };
 
 export const getModerationHistoryAPI = async (idUser) => {
-  const res = await API.get(`/forum-post/moderation-history/${idUser}`);
+  const resolved = resolveCurrentUserId(idUser);
+  if (!resolved) {
+    throw new Error("Missing user ID for moderation history");
+  }
+  const res = await API.get(`/forum-post/moderation-history/${resolved}`);
   return res.data;
 };
 

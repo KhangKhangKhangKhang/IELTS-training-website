@@ -1,36 +1,29 @@
 import { useParams, useNavigate } from "react-router";
-import { useState } from "react";
+import { useRef } from "react";
+import { message } from "antd";
 import { IELTSTestResultReview } from "@/components/magicpath/ielts-test-result-review/IELTSTestResultReview";
 import { useAuth } from "@/context/authContext";
-import { getTestResultByIdAPI } from "@/services/apiDoTest";
+import { examAttemptPath } from "@/lib/examAttempt";
+import { getTestResultByIdAPI, StartTestAPI } from "@/services/apiDoTest";
 
 const TestResultReview = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [retaking, setRetaking] = useState(false);
+  const retaking = useRef(false);
 
   const handleRetake = async () => {
-    if (retaking) return;
-    setRetaking(true);
+    if (retaking.current || !user?.idUser) return;
+    retaking.current = true;
     try {
-      // Fetch existing testResult to recover idTest + testType before navigating.
-      // /doTest route has no :id param, so testDetail.jsx can't reconstruct from URL alone.
-      const res = await getTestResultByIdAPI(id);
-      const testResult = res?.data ?? res;
-      navigate("/doTest", {
-        state: {
-          retake: true,
-          testResultId: id,
-          idTest: testResult?.idTest,
-          testType: testResult?.testType,
-        },
-      });
-    } catch (err) {
-      // Fallback: navigate without idTest; downstream may still handle retake gracefully.
-      navigate("/doTest", { state: { retake: true, testResultId: id } });
+      const { data: previous } = await getTestResultByIdAPI(id);
+      const { data: fresh } = await StartTestAPI(user.idUser, previous.idTest, {});
+      navigate(examAttemptPath(fresh.idTestResult));
+    } catch (error) {
+      console.error("Unable to start a new exam attempt", error);
+      message.error("Không thể bắt đầu lại bài thi. Vui lòng thử lại.");
     } finally {
-      setRetaking(false);
+      retaking.current = false;
     }
   };
 

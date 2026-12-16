@@ -1,9 +1,10 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import { Card, PillButton, ScoreRing } from './resultUI';
 import { CriteriaList, Corrections, BreakdownCard } from './resultSections';
 import { getTestResultAndAnswersAPI } from '@/services/apiDoTest';
 import { requestTeacherReviewAPI, checkStudentTicketAPI } from '@/services/apiTeacherReview';
 import { toast } from 'react-toastify';
+import { getAsyncGradingState } from '@/lib/asyncGradingResult';
 
 function HeroStat({ label, value }) {
   return (
@@ -23,98 +24,52 @@ export const IELTSTestResultReview = ({ testResultId, user, onBack, onRetake }) 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Ref mirror of `data` so the poll interval callback can read the latest
-  // fetched payload without re-creating the interval whenever data updates.
-  const dataRef = useRef(null);
-  React.useEffect(() => { dataRef.current = data; }, [data]);
+  const [refresh, setRefresh] = useState(0);
+  const [pollTimedOut, setPollTimedOut] = useState(false);
 
   React.useEffect(() => {
     if (!testResultId) return;
-    let mounted = true;
+    const controller = new AbortController();
+    let nextPoll;
+    setData(null);
     setLoading(true);
+    setPollTimedOut(false);
 
-    const POLL_INTERVAL_MS = 3000;
-    const POLL_TIMEOUT_MS = 90_000;
-    const startTime = Date.now();
-    let pollRef = null;
-
-    // Pick the submissions array based on test type. Reading/listening use
-    // neither (sync grade); writing uses writingSubmissions; speaking uses
-    // speakingSubmissions. Each has slightly different field aliases in
-    // some normalize paths, so fall back to the singular form too.
-    const getSubs = (payload) => {
-      const tt = (payload?.test?.testType || payload?.result?.testType || payload?.skill || '').toUpperCase();
-      if (tt === 'SPEAKING') {
-        return (payload?.speakingSubmissions || payload?.speakingSubmission || []).filter(Boolean);
-      }
-      // WRITING (default for the async path)
-      return (payload?.writingSubmissions || payload?.writingSubmission || []).filter(Boolean);
-    };
-
-    const fetchOnce = () =>
-      getTestResultAndAnswersAPI(testResultId)
-        .then((res) => {
-          if (!mounted) return;
-          setData(res?.data || res);
-        })
-        .catch((e) => {
-          console.error('load result failed', e);
-        });
-
-    const stopPolling = () => {
-      if (pollRef) {
-        clearInterval(pollRef);
-        pollRef = null;
-      }
-    };
-
-    const shouldKeepPolling = () => {
-      const payload = dataRef.current;
-      const subs = getSubs(payload);
-      const allTerminal =
-        subs.length > 0 &&
-        subs.every(
-          (s) => s.aiGradingStatus === 'COMPLETED' || s.aiGradingStatus === 'FAILED',
-        );
-      const result = payload?.result || payload;
-      const bandScore = result?.band_score ?? result?.bandScore ?? payload?.bandScore;
-      if (allTerminal) return false;
-      if (typeof bandScore === 'number' && bandScore > 0) return false;
-      if (Date.now() - startTime > POLL_TIMEOUT_MS) return false;
-      return true;
-    };
-
-    const startPolling = () => {
-      stopPolling();
-      pollRef = setInterval(async () => {
-        await fetchOnce();
-        if (!mounted) {
-          stopPolling();
-          return;
-        }
-        if (!shouldKeepPolling()) {
-          stopPolling();
-        }
-      }, POLL_INTERVAL_MS);
-    };
-
-    (async () => {
-      await fetchOnce();
-      if (!mounted) return;
+    const deadline = setTimeout(() => {
+      controller.abort();
+      clearTimeout(nextPoll);
       setLoading(false);
-      // Decide whether to keep polling based on the initial result.
-      const subs = getSubs(dataRef.current);
-      const anyInflight = subs.some(
-        (s) => s.aiGradingStatus === 'PENDING' || s.aiGradingStatus === 'GRADING',
-      );
-      if (anyInflight) startPolling();
-    })();
+      setPollTimedOut(true);
+    }, 90_000);
 
-    return () => {
-      mounted = false;
-      stopPolling();
+    const fetchResult = async (retry = false) => {
+      let shouldPoll = retry;
+      try {
+        const response = await getTestResultAndAnswersAPI(testResultId, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        const payload = response?.data || response;
+        setData(payload);
+        shouldPoll = getAsyncGradingState(payload) === 'pending';
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        console.error('load result failed', error);
+      }
+
+      setLoading(false);
+      if (shouldPoll) {
+        nextPoll = setTimeout(() => void fetchResult(true), 3000);
+      } else {
+        clearTimeout(deadline);
+      }
     };
-  }, [testResultId]);
+
+    void fetchResult();
+    return () => {
+      controller.abort();
+      clearTimeout(nextPoll);
+      clearTimeout(deadline);
+    };
+  }, [testResultId, refresh]);
 
   // Check trạng thái ticket chấm bài
   React.useEffect(() => {
@@ -157,7 +112,14 @@ export const IELTSTestResultReview = ({ testResultId, user, onBack, onRetake }) 
     return <div className="min-h-screen flex items-center justify-center text-[#64748b]">Đang tải kết quả…</div>;
   }
   if (!data) {
-    return <div className="min-h-screen flex items-center justify-center text-[#64748b]">Không có dữ liệu.</div>;
+    return (
+      <div className="min-h-screen flex items-center justify-center gap-3 text-[#64748b]">
+        Không tải được kết quả.
+        <button type="button" className="underline" onClick={() => setRefresh((count) => count + 1)}>
+          Tải lại
+        </button>
+      </div>
+    );
   }
 
   const result = data.result || data;
@@ -210,23 +172,14 @@ export const IELTSTestResultReview = ({ testResultId, user, onBack, onRetake }) 
   });
 
   // Pick the active submission array for state flags based on test type.
+  const hasTranscriptEstimate = isSpeaking && speakingSubmissions.some(
+    (submission) => submission.aiDetailedFeedback?.scoreBasis === 'transcript_only',
+  );
   const activeSubs = isSpeaking ? speakingSubmissions : writingSubmissions;
 
-  // Derive per-state flags so the UI knows what to render.
-  const allTerminal = activeSubs.length > 0 && activeSubs.every(
-    (s) => s.aiGradingStatus === 'COMPLETED' || s.aiGradingStatus === 'FAILED',
-  );
-  const allFailed = activeSubs.length > 0 && activeSubs.every(
-    (s) => s.aiGradingStatus === 'FAILED',
-  );
-  const anyInflight = activeSubs.some(
-    (s) => s.aiGradingStatus === 'PENDING' || s.aiGradingStatus === 'GRADING',
-  );
-  // Loading = band not yet known: still grading OR aggregator race window
-  // (all submissions terminal but worker hasn't yet written bandScore).
-  const bandLoading = band === 0 && !allFailed && (anyInflight || allTerminal);
-  // Failed = AI grading failed for every submission.
-  const bandFailed = allFailed;
+  const gradingState = getAsyncGradingState(data);
+  const bandLoading = gradingState === 'pending' && !pollTimedOut;
+  const bandFailed = gradingState === 'failed';
 
   const submissionText = writingSubmissions.map((s) => s.submissionText || s.text).filter(Boolean).join('\n\n')
     || result.submissionText
@@ -263,7 +216,7 @@ export const IELTSTestResultReview = ({ testResultId, user, onBack, onRetake }) 
         corrections.push({
           type: CRIT_LABEL[corr.criterion] || (isSpeaking ? 'Speaking' : 'Writing'),
           mistake: corr.original,
-          correct: corr.corrected,
+          correct: corr.corrected || corr.suggestion || '',
           explanation: corr.explanation || '',
         });
       });
@@ -383,6 +336,14 @@ export const IELTSTestResultReview = ({ testResultId, user, onBack, onRetake }) 
                   <div className="text-xs font-bold uppercase mt-2">AI chấm lỗi</div>
                   <div className="text-[10px] mt-1 opacity-80">Vui lòng thử lại</div>
                 </div>
+              ) : pollTimedOut && gradingState === 'pending' ? (
+                <button
+                  type="button"
+                  className="rounded-3xl bg-white/15 p-5 text-white underline"
+                  onClick={() => setRefresh((count) => count + 1)}
+                >
+                  Chưa có điểm tổng. Tải lại
+                </button>
               ) : (
                 <ScoreRing value={band} loading={bandLoading} />
               )}
@@ -400,6 +361,9 @@ export const IELTSTestResultReview = ({ testResultId, user, onBack, onRetake }) 
                       })()
                     : `Đúng ${correctCount}/${totalQ} câu`}
                 </p>
+                {hasTranscriptEstimate && (
+                  <p className="mt-1 text-sm text-white/80">Ước lượng từ bản chép lời cho các phần chưa có điểm phát âm.</p>
+                )}
                 <div className="flex flex-wrap justify-center sm:justify-start gap-4 mt-4">
                   <HeroStat label="Loại đề" value={skill} />
                   <HeroStat label="Thời gian" value={fmt(duration)} />
@@ -442,6 +406,7 @@ export const IELTSTestResultReview = ({ testResultId, user, onBack, onRetake }) 
             {review === 'none' && <PillButton variant="purple" onClick={handleRequestReview}>Yêu cầu chấm</PillButton>}
             {review === 'pending' && <span className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-[#fef3c7] text-[#b45309] font-bold text-sm whitespace-nowrap">⏳ Đang chờ giáo viên</span>}
             {review === 'claimed' && <span className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-[#cffafe] text-[#0e7490] font-bold text-sm whitespace-nowrap">✅ GV đang chấm</span>}
+            {review === 'completed' && <span className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-[#d1fae5] text-[#047857] font-bold text-sm whitespace-nowrap">🎉 GV đã hoàn thành chấm</span>}
           </div>
         </Card>
 

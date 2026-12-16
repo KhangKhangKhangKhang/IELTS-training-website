@@ -119,7 +119,7 @@ const MultipleChoicePractice = ({ count = 20, onComplete }) => {
         <h2 className="text-2xl font-bold mb-4">Hoàn thành!</h2>
         <p className="text-lg">{summary?.correct || 0}/{summary?.total || count} đúng</p>
         <button
-          onClick={onComplete}
+          onClick={() => onComplete?.(summary)}
           className="mt-4 px-6 py-2 bg-purple-600 text-white rounded-xl hover:bg-purple-700"
         >
           Tiếp tục

@@ -24,3 +24,19 @@ export const toggleVerifyVocabSeedAPI = async (idSeed) => {
   const res = await API.patch(`/vocab-pool/verify/${idSeed}`);
   return res.data;
 };
+
+export const bulkImportVocabPoolAPI = async (file) => {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await API.post("/vocab-pool/bulk-import", form, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return res.data;
+};
+
+export const downloadVocabTemplateAPI = async () => {
+  const res = await API.get("/vocab-pool/template", {
+    responseType: "blob",
+  });
+  return res.data;
+};

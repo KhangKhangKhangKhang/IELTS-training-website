@@ -3,7 +3,12 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/authContext";
 import { getStudyPlanAPI, getDailyCompletionAPI, completeTaskAPI, calculateStudyPlanAPI } from "@/services/apiStudyPlanner";
 import { Target, CheckCircle, BookOpen, Headphones, PenTool, Mic, Clock, Calendar, TrendingUp, AlertTriangle, Sparkles, Flame } from "lucide-react";
-import { Progress } from "antd";
+import { Progress, message } from "antd";
+import { getStudyDateKey, isStudyTaskCompleted, needsStudyPlan, STUDY_ASSESSMENT_ROUTE } from "@/lib/studyPlannerState";
+import { getAPITest } from "@/services/apiTest";
+import { StartTestAPI } from "@/services/apiDoTest";
+import { examAttemptPath } from "@/lib/examAttempt";
+import { ACCURACY_BY_ASSESSED_COUNT, pickStarterTestsBySkill } from "@/lib/onboardingState";
 import { motion } from "framer-motion";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -37,7 +42,7 @@ const TASK_ROUTE_BY_TYPE = {
 };
 
 // === Reusable lesson row (MagicPath) ===
-function TaskRow({ task, onClick, onToggle, completed }) {
+function TaskRow({ task, onClick, onToggle, completed, toggling }) {
   const meta = SKILL_META[task.type] || { icon: "📚", label: task.type || "Khác", color: "bg-[#6366f1]" };
   const badge = completed
     ? { label: "✓ Hoàn thành", tone: "bg-[#d1fae5] text-[#047857]" }
@@ -53,6 +58,7 @@ function TaskRow({ task, onClick, onToggle, completed }) {
     >
       <button
         onClick={(e) => { e.stopPropagation(); onToggle(task.id); }}
+        disabled={toggling}
         className={`w-12 h-12 rounded-2xl flex items-center justify-center text-xl flex-none shadow-[0_3px_0_rgba(0,0,0,0.15)] transition-all ${
           completed ? "bg-[#10b981] shadow-[0_3px_0_#047857]" : `${meta.color}`
         }`}
@@ -230,36 +236,103 @@ function PlanHeroSection({ onEdit }) {
   );
 }
 
-function MissingSkillsAlert() {
+function MissingSkillsAlert({ idUser }) {
   const { plan, loading } = usePlanContext();
+  const navigate = useNavigate();
+  const [starterTests, setStarterTests] = useState(null);
+  const [startingSkill, setStartingSkill] = useState(null);
+
+  const missingCount = plan?.missingSkills?.length ?? 0;
+
+  useEffect(() => {
+    if (loading || missingCount === 0) return undefined;
+    let cancelled = false;
+    getAPITest()
+      .then((res) => {
+        if (cancelled) return;
+        const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+        setStarterTests(pickStarterTestsBySkill(list));
+      })
+      .catch(() => {
+        if (!cancelled) setStarterTests({});
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, missingCount]);
+
   if (loading) return null;
   if (!plan?.missingSkills?.length) return null;
+
+  const assessedCount = Math.max(0, 4 - missingCount);
+  const accuracyPercent = ACCURACY_BY_ASSESSED_COUNT[Math.min(assessedCount, 4)] ?? 0;
+
+  const handleLaunchSkill = async (skill) => {
+    if (!idUser || startingSkill) return;
+    const starter = starterTests?.[skill];
+    if (!starter?.idTest) {
+      navigate("/startingPage");
+      return;
+    }
+    setStartingSkill(skill);
+    try {
+      const res = await StartTestAPI(idUser, starter.idTest, {});
+      const idTestResult = res?.data?.idTestResult;
+      if (idTestResult) {
+        message.success(`Bắt đầu đánh giá ${SKILL_META[skill]?.label || skill}!`);
+        navigate(examAttemptPath(idTestResult));
+      } else {
+        navigate("/test");
+      }
+    } catch {
+      message.error("Không thể bắt đầu bài thi lúc này.");
+    } finally {
+      setStartingSkill(null);
+    }
+  };
+
   return (
     <section className="bg-[#fff7ed] border-2 border-[#fdba74] rounded-3xl shadow-[0_3px_0_#fdba74] p-4 sm:p-5">
-      <div className="flex items-center gap-2 mb-3">
-        <div className="w-8 h-8 rounded-xl bg-[#f59e0b] text-white flex items-center justify-center text-base shadow-[0_2px_0_#b45309]">
-          <AlertTriangle className="w-4 h-4" />
-        </div>
-        <div>
-          <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#b45309]">
-            ⚠️ Cần đánh giá
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div className="flex items-center gap-2">
+          <div className="w-8 h-8 rounded-xl bg-[#f59e0b] text-white flex items-center justify-center text-base shadow-[0_2px_0_#b45309]">
+            <AlertTriangle className="w-4 h-4" />
           </div>
-          <div className="text-sm font-extrabold text-[#1e1b4b]" style={{ fontFamily: "Nunito, sans-serif" }}>
-            Kỹ năng chưa được đánh giá
+          <div>
+            <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#b45309]">
+              ⚠️ Hồ sơ đầu vào · {assessedCount}/4 kỹ năng · Độ chính xác lộ trình {accuracyPercent}%
+            </div>
+            <div className="text-sm font-extrabold text-[#1e1b4b]" style={{ fontFamily: "Nunito, sans-serif" }}>
+              Bấm vào kỹ năng chưa đánh giá để làm bài ngay
+            </div>
           </div>
         </div>
+        <button
+          type="button"
+          onClick={() => navigate("/startingPage")}
+          className="text-xs font-extrabold text-[#b45309] hover:underline cursor-pointer"
+        >
+          Mở trang khởi động →
+        </button>
       </div>
       <div className="flex flex-wrap gap-2">
         {plan.missingSkills.map((skill) => {
           const meta = SKILL_META[skill];
+          const isBusy = startingSkill === skill;
           return (
-            <span
+            <button
               key={skill}
-              className="px-3 py-1.5 rounded-full bg-white text-xs font-extrabold text-[#1e1b4b] border-2 border-[#fdba74] flex items-center gap-1.5"
+              type="button"
+              disabled={Boolean(startingSkill)}
+              onClick={() => handleLaunchSkill(skill)}
+              className="px-3.5 py-2 rounded-full bg-white text-xs font-extrabold text-[#1e1b4b] border-2 border-[#fdba74] hover:border-[#f59e0b] hover:bg-[#fffbeb] flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-60"
             >
               <span>{meta?.icon || "📚"}</span>
-              {meta?.label || skill}
-            </span>
+              <span>{meta?.label || skill}</span>
+              <span className="text-[#b45309]">
+                {isBusy ? "Đang mở..." : "· Làm ngay →"}
+              </span>
+            </button>
           );
         })}
       </div>
@@ -268,7 +341,7 @@ function MissingSkillsAlert() {
 }
 
 function StatsRowSection({ dailyTasks, completionMap }) {
-  const isTaskCompleted = (t) => completionMap?.[t.type]?.completed === true;
+  const isTaskCompleted = (task) => isStudyTaskCompleted(task, completionMap);
   const completedCount = dailyTasks.filter(isTaskCompleted).length;
   const totalMinutes = dailyTasks.reduce((s, t) => s + (t.estimatedMinutes || 0), 0);
   const remainingMinutes = dailyTasks
@@ -292,7 +365,7 @@ function StatsRowSection({ dailyTasks, completionMap }) {
 }
 
 function ProgressBarSection({ dailyTasks, completionMap }) {
-  const isTaskCompleted = (t) => completionMap?.[t.type]?.completed === true;
+  const isTaskCompleted = (task) => isStudyTaskCompleted(task, completionMap);
   const completedCount = dailyTasks.filter(isTaskCompleted).length;
   const progressPercent = dailyTasks.length ? Math.round((completedCount / dailyTasks.length) * 100) : 0;
   return (
@@ -440,7 +513,7 @@ function SkillsBreakdownSection({ dailyTasks }) {
   );
 }
 
-function DailyTasksSection({ dailyTasks, completionMap, onToggle, onClick, onAllDone }) {
+function DailyTasksSection({ dailyTasks, completionMap, onToggle, onClick, isRestDay, toggling }) {
   if (dailyTasks.length === 0) {
     return (
       <section className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_3px_0_#e6e6ed] p-5">
@@ -459,13 +532,13 @@ function DailyTasksSection({ dailyTasks, completionMap, onToggle, onClick, onAll
         </div>
         <EmptyState
           icon="📅"
-          title="Chưa có kế hoạch hôm nay"
-          subtitle="Hoàn thành bài đánh giá để nhận lộ trình cá nhân"
+          title={isRestDay ? "Hôm nay là ngày nghỉ" : "Chưa có nhiệm vụ hôm nay"}
+          subtitle={isRestDay ? "Xem kế hoạch các ngày học trong tuần." : undefined}
         />
       </section>
     );
   }
-  const isTaskCompleted = (t) => completionMap?.[t.type]?.completed === true;
+  const isTaskCompleted = (task) => isStudyTaskCompleted(task, completionMap);
   return (
     <section className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_3px_0_#e6e6ed] p-5">
       <div className="flex items-center justify-between mb-4">
@@ -489,6 +562,7 @@ function DailyTasksSection({ dailyTasks, completionMap, onToggle, onClick, onAll
             completed={isTaskCompleted(task)}
             onClick={onClick}
             onToggle={onToggle}
+            toggling={toggling}
           />
         ))}
       </div>
@@ -498,37 +572,19 @@ function DailyTasksSection({ dailyTasks, completionMap, onToggle, onClick, onAll
 
 function WeeklyPreviewSection() {
   const { plan, loading } = usePlanContext();
-  const buildWeeklyPreview = () => {
-    const today = new Date();
-    const days = [];
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(today);
-      d.setDate(today.getDate() - today.getDay() + i);
-      const wd = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"][d.getDay()];
-      days.push({
-        date: d,
-        weekday: wd,
-        dayNum: d.getDate(),
-        isToday: d.toDateString() === today.toDateString(),
-        isPast: d < today && d.toDateString() !== today.toDateString(),
-      });
-    }
-    return days;
-  };
-  const weekDays = buildWeeklyPreview();
-  const weeklyTaskMap = {};
-  if (Array.isArray(plan?.weeklyPlan)) {
-    plan.weeklyPlan.forEach((wp) => {
-      const dateKey = wp.date || wp.day || wp.weekDate;
-      if (!dateKey) return;
-      const key = typeof dateKey === "string" ? dateKey.split("T")[0] : new Date(dateKey).toISOString().split("T")[0];
-      const tasks = Array.isArray(wp.tasks) ? wp.tasks : [];
-      weeklyTaskMap[key] = {
-        total: tasks.length,
-        completed: tasks.filter((t) => t.completed).length,
-      };
-    });
-  }
+  const today = getStudyDateKey();
+  const weekDays = (plan?.weeklyPlan || []).map((day) => {
+    const date = new Date(`${day.date}T00:00:00Z`);
+    return {
+      key: day.date,
+      weekday: day.dayName,
+      dayNum: date.getUTCDate(),
+      isToday: day.date === today,
+      isPast: day.date < today,
+      tasksCount: day.tasks.length,
+      completedCount: day.tasks.filter((task) => task.completed).length,
+    };
+  });
   if (loading) {
     return <div className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_3px_0_#e6e6ed] p-5"><Skeleton className="h-20 w-full" /></div>;
   }
@@ -545,20 +601,16 @@ function WeeklyPreviewSection() {
         </div>
       </div>
       <div className="grid grid-cols-7 gap-2">
-        {weekDays.map((d) => {
-          const key = d.date.toISOString().split("T")[0];
-          const stat = weeklyTaskMap[key] || { total: 0, completed: 0 };
-          return (
-            <DayChip
-              key={key}
-              day={d}
-              tasksCount={stat.total}
-              completedCount={stat.completed}
-              isToday={d.isToday}
-              isPast={d.isPast}
-            />
-          );
-        })}
+        {weekDays.map((day) => (
+          <DayChip
+            key={day.key}
+            day={day}
+            tasksCount={day.tasksCount}
+            completedCount={day.completedCount}
+            isToday={day.isToday}
+            isPast={day.isPast}
+          />
+        ))}
       </div>
     </section>
   );
@@ -652,6 +704,41 @@ function AIRecommendationsSection() {
   );
 }
 
+// === CTA: promote the topic-based practice flow ===
+// Sits next to AIRecommendationsSection so it surfaces the new
+// /vocab-daily entry point to users following the study plan. Static
+// recommendation — doesn't depend on plan context.
+function TopicPracticeCTA() {
+  const navigate = useNavigate();
+  return (
+    <section className="relative overflow-hidden bg-gradient-to-br from-[#fef3c7] to-[#fde68a] border-2 border-amber-300 rounded-3xl p-5">
+      <div className="absolute -top-8 -right-8 w-32 h-32 bg-amber-400 rounded-full opacity-20 blur-2xl" />
+      <div className="relative flex items-center gap-4">
+        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-[0_3px_0_#b45309] flex items-center justify-center text-2xl flex-none">
+          🎯
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">
+            Luyện tập mới
+          </div>
+          <h2 className="text-base font-black text-slate-800" style={{ fontFamily: "Nunito, sans-serif" }}>
+            Luyện theo chủ đề · Crime, Cooking, Education...
+          </h2>
+          <p className="text-xs text-slate-600 mt-0.5">
+            Flashcard · Trắc nghiệm · Điền từ · Cloze — theo từ vựng admin chọn
+          </p>
+        </div>
+        <button
+          onClick={() => navigate("/vocab-daily")}
+          className="px-4 py-2.5 bg-amber-500 text-white rounded-2xl font-extrabold uppercase tracking-wide text-xs shadow-[0_3px_0_#b45309] active:translate-y-[1px] active:shadow-[0_2px_0_#b45309] transition-all flex-none"
+        >
+          Mở →
+        </button>
+      </div>
+    </section>
+  );
+}
+
 // === CTA: user needs to take a placement test first ===
 // Shown when currentBand is null. After the user completes any test, BE
 // computes avgBand from userTestResult → plan can be generated.
@@ -669,13 +756,22 @@ function PlacementTestCTA({ idUser }) {
         Hệ thống cần điểm trung bình từ ít nhất 1 bài test để sinh lộ trình
         cá nhân hoá cho bạn. Hoàn thành bất kỳ bài test nào rồi quay lại đây.
       </p>
-      <button
-        type="button"
-        onClick={() => navigate("/test")}
-        className="bg-gradient-to-br from-[#6366f1] to-[#a855f7] text-white px-6 py-3 rounded-2xl font-extrabold uppercase tracking-wide text-sm shadow-[0_4px_0_#4338ca] active:translate-y-[2px] active:shadow-[0_2px_0_#4338ca] transition-all"
-      >
-        🎯 Làm bài test ngay
-      </button>
+      <div className="flex flex-wrap items-center justify-center gap-3">
+        <button
+          type="button"
+          onClick={() => navigate("/startingPage")}
+          className="bg-gradient-to-br from-[#6366f1] to-[#a855f7] text-white px-6 py-3 rounded-2xl font-extrabold uppercase tracking-wide text-sm shadow-[0_4px_0_#4338ca] active:translate-y-[2px] active:shadow-[0_2px_0_#4338ca] transition-all cursor-pointer"
+        >
+          🎯 Chọn kỹ năng đánh giá đầu vào
+        </button>
+        <button
+          type="button"
+          onClick={() => navigate(STUDY_ASSESSMENT_ROUTE)}
+          className="bg-white text-[#4338ca] border-2 border-[#c7d2fe] px-5 py-3 rounded-2xl font-extrabold text-sm hover:bg-[#eef2ff] transition-all cursor-pointer"
+        >
+          Xem toàn bộ kho đề →
+        </button>
+      </div>
       <p className="text-[11px] text-[#94a3b8] mt-4">
         Sau khi nộp bài, trang này sẽ tự cập nhật.
       </p>
@@ -698,30 +794,25 @@ function pad2(n) {
 }
 
 // Custom dd/mm/yyyy date picker — 3 styled dropdowns instead of native input.
-// Returns Date | null.
-function DatePickerVN({ value, onChange, minDate }) {
+// Always notifies parent with picked Date (validation happens in parent so UI stays honest).
+function DatePickerVN({ value, onChange, minDate, maxYearsAhead = 2 }) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const init = value || today;
   const [day, setDay] = useState(init.getDate());
   const [month, setMonth] = useState(init.getMonth() + 1); // 1-12
   const [year, setYear] = useState(init.getFullYear());
-  // Skip the first useEffect fire (mount) — parent already has the initial
-  // value. Subsequent user interactions should sync back via onChange.
   const skipNextSync = useRef(true);
 
   const minYear = (minDate || today).getFullYear();
-  const maxYear = minYear + 5;
+  const maxYear = minYear + maxYearsAhead;
   const years = Array.from({ length: maxYear - minYear + 1 }, (_, i) => minYear + i);
 
   // Days in picked month/year (handles leap year).
   const daysInMonth = new Date(year, month, 0).getDate();
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
-
-  // Clamp day if user picks Feb 30 etc.
   const safeDay = Math.min(day, daysInMonth);
 
-  // Apply selection → parent whenever all 3 fields valid.
   useEffect(() => {
     if (skipNextSync.current) {
       skipNextSync.current = false;
@@ -729,13 +820,12 @@ function DatePickerVN({ value, onChange, minDate }) {
     }
     const picked = new Date(year, month - 1, safeDay);
     picked.setHours(0, 0, 0, 0);
-    if (minDate && picked.getTime() < minDate.getTime()) return; // skip invalid
     onChange(picked);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [safeDay, month, year]);
 
   const selectCls =
-    "appearance-none bg-white border-2 border-[#e6e6ed] rounded-2xl px-3 py-2.5 text-sm font-bold text-[#1e1b4b] focus:border-[#6366f1] focus:outline-none cursor-pointer hover:border-[#a5b4fc] transition-colors";
+    "appearance-none bg-white text-[#1e1b4b] border-2 border-[#e6e6ed] rounded-2xl px-3 py-2.5 text-sm font-bold focus:border-[#6366f1] focus:outline-none cursor-pointer hover:border-[#a5b4fc] transition-colors";
 
   return (
     <div className="flex gap-2 items-center">
@@ -775,34 +865,41 @@ function DatePickerVN({ value, onChange, minDate }) {
   );
 }
 
-function PlanCreateForm({ idUser, onCreated, currentBand, initial, onCancel }) {
+function PlanCreateForm({ idUser, onCreated, currentBand, initial, isEdit = false, onCancel }) {
   const tomorrow = (() => {
     const d = new Date();
     d.setDate(d.getDate() + 1);
     d.setHours(0, 0, 0, 0);
     return d;
   })();
-  const inOneYear = (() => {
+  const inSixMonths = (() => {
     const d = new Date();
-    d.setFullYear(d.getFullYear() + 1);
+    d.setDate(d.getDate() + 180);
+    d.setHours(0, 0, 0, 0);
     return d;
   })();
 
-  // Pre-fill from existing plan if provided, else defaults.
+  // Pre-fill from existing plan/target if provided, else sensible defaults.
   const initialExam = (() => {
-    if (initial?.daysUntilExam != null) {
+    if (initial?.daysUntilExam != null && initial.daysUntilExam > 0) {
       const d = new Date();
-      d.setDate(d.getDate() + initial.daysUntilExam);
+      d.setDate(d.getDate() + Math.min(initial.daysUntilExam, 730));
+      d.setHours(0, 0, 0, 0);
       return d;
     }
-    return inOneYear;
+    return inSixMonths;
   })();
 
-  const isEdit = Boolean(initial);
+  const defaultTarget =
+    initial?.targetBand != null && Number(initial.targetBand) > 0
+      ? Number(initial.targetBand)
+      : Math.min(9.0, Math.max(6.5, Math.ceil(((currentBand ?? 5.0) + 1.0) * 2) / 2));
 
-  const [targetBand, setTargetBand] = useState(initial?.targetBand ?? 7.0);
+  const [targetBand, setTargetBand] = useState(defaultTarget);
   const [examDate, setExamDate] = useState(initialExam);
-  const [studyMinutesPerDay, setStudyMinutesPerDay] = useState(initial?.dailyMinutes ?? 60);
+  const [studyMinutesPerDay, setStudyMinutesPerDay] = useState(
+    initial?.dailyMinutes ?? 90,
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
@@ -815,33 +912,58 @@ function PlanCreateForm({ idUser, onCreated, currentBand, initial, onCancel }) {
     exam.setHours(0, 0, 0, 0);
     const diffMs = exam.getTime() - today.getTime();
     const days = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-    return days > 0 ? days : null;
+    return days;
   })();
+
+  const examDateError =
+    daysUntilExam == null || daysUntilExam < 1
+      ? "Ngày thi phải sau hôm nay ít nhất 1 ngày"
+      : daysUntilExam > 730
+        ? "Ngày thi tối đa trong vòng 2 năm (730 ngày)"
+        : null;
+
+  const numericTarget = Number(targetBand);
+  const targetError =
+    !Number.isFinite(numericTarget) || numericTarget < 0.5 || numericTarget > 9
+      ? "Target band phải từ 0.5 đến 9.0"
+      : null;
+
+  const numericMinutes = Number(studyMinutesPerDay);
+  const minutesError =
+    !Number.isFinite(numericMinutes) || numericMinutes < 60 || numericMinutes > 240
+      ? "Thời lượng học mỗi ngày phải từ 60 đến 240 phút"
+      : null;
+
+  const canSubmit = !submitting && !examDateError && !targetError && !minutesError;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!idUser) return;
+    if (!idUser || !canSubmit) return;
     setError(null);
     setSubmitting(true);
     try {
       await calculateStudyPlanAPI({
-        idUser,
         currentBand: currentBand != null ? Number(currentBand) : null,
-        targetBand: Number(targetBand),
+        targetBand: numericTarget,
         daysUntilExam,
-        studyMinutesPerDay: Number(studyMinutesPerDay),
+        studyMinutesPerDay: numericMinutes,
       });
+      message.success(isEdit ? "Đã cập nhật lộ trình học!" : "Đã tạo lộ trình học cá nhân hóa!");
       onCreated?.();
     } catch (err) {
       console.error("Failed to save study plan:", err);
-      setError(err?.message || "Không thể lưu lộ trình. Vui lòng thử lại.");
+      const apiMsg = err?.response?.data?.message;
+      const text = Array.isArray(apiMsg)
+        ? apiMsg.join(", ")
+        : apiMsg || err?.message || "Không thể lưu lộ trình. Vui lòng thử lại.";
+      setError(text);
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <section className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_3px_0_#e6e6ed] p-6 sm:p-7">
+    <section className="bg-white text-[#1e1b4b] [color-scheme:light] rounded-3xl border-2 border-[#e6e6ed] shadow-[0_3px_0_#e6e6ed] p-6 sm:p-7">
       <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#6366f1] mb-2">
         {isEdit ? "✏️ Tinh chỉnh" : "🚀 Bắt đầu lộ trình"}
       </div>
@@ -849,36 +971,43 @@ function PlanCreateForm({ idUser, onCreated, currentBand, initial, onCancel }) {
         {isEdit ? "Điều chỉnh lộ trình" : "Tạo lộ trình của bạn"}
       </h2>
       <p className="text-sm text-[#64748b] mb-5">
-        Nhập 3 thông số để hệ thống sinh lộ trình cá nhân hoá.
+        Band hiện tại của bạn:{" "}
+        <strong className="text-[#4338ca]">
+          {currentBand != null ? Number(currentBand).toFixed(1) : "—"}
+        </strong>
+        . Nhập 3 thông số dưới đây để hệ thống sinh lộ trình cá nhân hoá.
       </p>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="block text-xs font-extrabold text-[#1e1b4b] mb-1.5">
-            🎯 Target band (0–9)
+            🎯 Target band (0.5–9.0)
           </label>
           <input
             type="number"
-            min={0}
+            min={0.5}
             max={9}
             step={0.5}
             value={targetBand}
             onChange={(e) => setTargetBand(e.target.value)}
-            className="w-full border-2 border-[#e6e6ed] rounded-2xl px-4 py-2.5 text-sm focus:border-[#6366f1] focus:outline-none"
+            className="w-full bg-white text-[#1e1b4b] font-bold border-2 border-[#e6e6ed] rounded-2xl px-4 py-2.5 text-sm focus:border-[#6366f1] focus:outline-none"
             required
           />
+          {targetError && (
+            <p className="text-[11px] text-amber-600 mt-1.5">⚠️ {targetError}</p>
+          )}
         </div>
         <div>
           <label className="block text-xs font-extrabold text-[#1e1b4b] mb-1.5">
-            📅 Dự kiến ngày thi
+            📅 Dự kiến ngày thi (tối đa 2 năm)
           </label>
-          <DatePickerVN value={examDate} onChange={setExamDate} minDate={tomorrow} />
-          {daysUntilExam != null ? (
+          <DatePickerVN value={examDate} onChange={setExamDate} minDate={tomorrow} maxYearsAhead={2} />
+          {!examDateError ? (
             <p className="text-[11px] text-[#64748b] mt-1.5">
               Còn <strong className="text-[#6366f1]">{daysUntilExam}</strong> ngày đến kỳ thi
             </p>
           ) : (
             <p className="text-[11px] text-amber-600 mt-1.5">
-              ⚠️ Ngày thi phải sau hôm nay
+              ⚠️ {examDateError}
             </p>
           )}
         </div>
@@ -893,9 +1022,12 @@ function PlanCreateForm({ idUser, onCreated, currentBand, initial, onCancel }) {
             step={15}
             value={studyMinutesPerDay}
             onChange={(e) => setStudyMinutesPerDay(e.target.value)}
-            className="w-full border-2 border-[#e6e6ed] rounded-2xl px-4 py-2.5 text-sm focus:border-[#6366f1] focus:outline-none"
+            className="w-full bg-white text-[#1e1b4b] font-bold border-2 border-[#e6e6ed] rounded-2xl px-4 py-2.5 text-sm focus:border-[#6366f1] focus:outline-none"
             required
           />
+          {minutesError && (
+            <p className="text-[11px] text-amber-600 mt-1.5">⚠️ {minutesError}</p>
+          )}
         </div>
         {error && (
           <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
@@ -907,15 +1039,15 @@ function PlanCreateForm({ idUser, onCreated, currentBand, initial, onCancel }) {
             <button
               type="button"
               onClick={onCancel}
-              className="flex-1 bg-[#f1f1f6] text-[#1e1b4b] py-3 rounded-2xl font-extrabold uppercase tracking-wide text-sm border-2 border-[#e6e6ed] hover:bg-[#e6e6ed] transition-all"
+              className="flex-1 bg-[#f1f1f6] text-[#1e1b4b] py-3 rounded-2xl font-extrabold uppercase tracking-wide text-sm border-2 border-[#e6e6ed] hover:bg-[#e6e6ed] transition-all cursor-pointer"
             >
               Hủy
             </button>
           )}
           <button
             type="submit"
-            disabled={submitting || daysUntilExam == null}
-            className="flex-1 bg-gradient-to-br from-[#6366f1] to-[#a855f7] text-white py-3 rounded-2xl font-extrabold uppercase tracking-wide text-sm shadow-[0_4px_0_#4338ca] active:translate-y-[2px] active:shadow-[0_2px_0_#4338ca] transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+            disabled={!canSubmit}
+            className="flex-1 bg-gradient-to-br from-[#6366f1] to-[#a855f7] text-white py-3 rounded-2xl font-extrabold uppercase tracking-wide text-sm shadow-[0_4px_0_#4338ca] active:translate-y-[2px] active:shadow-[0_2px_0_#4338ca] transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
           >
             {submitting ? "Đang lưu…" : isEdit ? "💾 Lưu thay đổi" : "🚀 Tạo lộ trình"}
           </button>
@@ -932,6 +1064,9 @@ const StudyPlanner = () => {
   const [completionMap, setCompletionMap] = useState({});
   const [showCelebration, setShowCelebration] = useState(false);
   const [showEditForm, setShowEditForm] = useState(false);
+  const [toggling, setToggling] = useState(false);
+  const [completionError, setCompletionError] = useState(null);
+  const toggleInFlight = useRef(false);
 
   // Fetch daily completion (không cache, ~50ms). Share xuống các section.
   const refetchCompletion = async () => {
@@ -964,17 +1099,32 @@ const StudyPlanner = () => {
   const { plan: parentPlan, loading: parentLoading, reload: reloadPlan } = useStudyPlan(idUser);
   const dailyTasks = useMemo(() => parentPlan?.dailyTasks ?? [], [parentPlan?.dailyTasks]);
 
+  const isRestDay = parentPlan?.weeklyPlan?.some(
+    (day) => day.isRestDay && day.date === getStudyDateKey(),
+  );
+
   const handleToggle = async (taskId) => {
-    const task = dailyTasks.find((t) => t.id === taskId);
-    if (!task) return;
+    const task = dailyTasks.find((item) => item.id === taskId);
+    if (!task || toggleInFlight.current) return;
+    toggleInFlight.current = true;
+    setToggling(true);
+    setCompletionError(null);
+
     try {
-      await completeTaskAPI(taskId, !task.completed, task.type);
-      const updated = dailyTasks.map((t) => (t.id === taskId ? { ...t, completed: !t.completed } : t));
-      // Trigger re-fetch của completionMap để đồng bộ
-      refetchCompletion();
-      if (updated.length > 0 && updated.every((t) => t.completed)) setShowCelebration(true);
+      const completed = !isStudyTaskCompleted(task, completionMap);
+      const result = await completeTaskAPI(taskId, completed, task.type);
+      const updated = { ...completionMap, [task.type]: result };
+      setCompletionMap(updated);
+      await Promise.all([refetchCompletion(), reloadPlan()]);
+      if (result.completed && dailyTasks.every((item) => isStudyTaskCompleted(item, updated))) {
+        setShowCelebration(true);
+      }
     } catch (error) {
+      setCompletionError("Không thể cập nhật nhiệm vụ. Vui lòng thử lại.");
       console.error("Failed to complete task:", error);
+    } finally {
+      toggleInFlight.current = false;
+      setToggling(false);
     }
   };
 
@@ -989,7 +1139,7 @@ const StudyPlanner = () => {
       <PlanContext.Provider value={{ plan: parentPlan, loading: parentLoading, completionMap }}>
         <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-5">
           <PlanHeroSection onEdit={() => setShowEditForm((v) => !v)} />
-          <MissingSkillsAlert />
+          <MissingSkillsAlert idUser={idUser} />
 
           {/* User has no current band yet → must take a placement test first. */}
           {!parentLoading && parentPlan?.currentBand === null && (
@@ -1001,6 +1151,7 @@ const StudyPlanner = () => {
             <PlanCreateForm
               idUser={idUser}
               currentBand={parentPlan.currentBand}
+              isEdit={true}
               onCreated={() => {
                 setShowEditForm(false);
                 reloadPlan();
@@ -1015,18 +1166,21 @@ const StudyPlanner = () => {
           )}
 
           {/* User has current band but no plan yet → show form to set target/exam/minutes. */}
-          {!parentLoading &&
-            parentPlan &&
-            parentPlan.currentBand !== null &&
-            (!parentPlan.dailyTasks || parentPlan.dailyTasks.length === 0) && (
-              <PlanCreateForm
-                idUser={idUser}
-                currentBand={parentPlan.currentBand}
-                onCreated={reloadPlan}
-              />
-            )}
+          {!parentLoading && !showEditForm && needsStudyPlan(parentPlan) && (
+            <PlanCreateForm
+              idUser={idUser}
+              currentBand={parentPlan.currentBand}
+              isEdit={false}
+              initial={{
+                targetBand: parentPlan.targetBand,
+                daysUntilExam: parentPlan.daysUntilExam,
+                dailyMinutes: parentPlan.dailyMinutes,
+              }}
+              onCreated={reloadPlan}
+            />
+          )}
 
-          {/* Stats row + ProgressBar cần dailyTasks + completionMap. Render khi plan ready */}
+          {/* Only show detailed plan sections once a study plan has been generated */}
           {parentLoading ? (
             <>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -1036,34 +1190,29 @@ const StudyPlanner = () => {
               </div>
               <Skeleton className="h-24 rounded-3xl" />
             </>
-          ) : (
+          ) : parentPlan?.currentBand != null && !needsStudyPlan(parentPlan) ? (
             <>
               <StatsRowSection dailyTasks={dailyTasks} completionMap={completionMap} />
               <ProgressBarSection dailyTasks={dailyTasks} completionMap={completionMap} />
+              <StageCardSection />
+              <SkillsBreakdownSection dailyTasks={dailyTasks} />
+
+              {completionError && <p role="alert">{completionError}</p>}
+              <DailyTasksSection
+                dailyTasks={dailyTasks}
+                completionMap={completionMap}
+                onToggle={handleToggle}
+                onClick={handleTaskClick}
+                isRestDay={isRestDay}
+                toggling={toggling}
+              />
+
+              <WeeklyPreviewSection />
+              <StrandBalanceSection />
+              <AIRecommendationsSection />
+              <TopicPracticeCTA />
             </>
-          )}
-
-          <StageCardSection />
-          {parentLoading ? (
-            <Skeleton className="h-32 rounded-3xl" />
-          ) : (
-            <SkillsBreakdownSection dailyTasks={dailyTasks} />
-          )}
-
-          {parentLoading ? (
-            <Skeleton className="h-48 rounded-3xl" />
-          ) : (
-            <DailyTasksSection
-              dailyTasks={dailyTasks}
-              completionMap={completionMap}
-              onToggle={handleToggle}
-              onClick={handleTaskClick}
-            />
-          )}
-
-          <WeeklyPreviewSection />
-          <StrandBalanceSection />
-          <AIRecommendationsSection />
+          ) : null}
 
           {/* Bottom tip — static */}
           <section className="bg-[#eef2ff] border-2 border-[#a5b4fc] rounded-3xl p-4 flex gap-3">

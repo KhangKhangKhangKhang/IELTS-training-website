@@ -19,11 +19,13 @@ import {
   fmtTime,
 } from "@/components/auth/AuthPrimitives";
 
+const OTP_TTL_SECONDS = 120;
+
 const OTP = () => {
   const [otp, setOtp] = useState("");
   const [isResending, setIsResending] = useState(false);
   const [resendIn, setResendIn] = useState(18);
-  const [expiresIn, setExpiresIn] = useState(263);
+  const [expiresIn, setExpiresIn] = useState(OTP_TTL_SECONDS);
   const location = useLocation();
   const email = location.state?.email || "";
   const mode = location.state?.mode || "OTP";
@@ -81,6 +83,8 @@ const OTP = () => {
       }
       alert("Đã gửi lại mã OTP!");
       setResendIn(18);
+      setExpiresIn(OTP_TTL_SECONDS);
+      setOtp("");
     } catch (error) {
       console.error("Error resending OTP:", error);
       alert("Có lỗi xảy ra. Vui lòng thử lại.");

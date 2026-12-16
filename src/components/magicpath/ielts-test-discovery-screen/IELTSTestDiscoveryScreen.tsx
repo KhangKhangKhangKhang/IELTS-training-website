@@ -203,7 +203,7 @@ function TestCard({
               Best band
             </div>
             <div className="text-xs text-[#64748b]">
-              Đã làm {t.attempted} lần
+              Đã làm {t.attempts} lần
               {t.lastFinishedAt ? ` · Lần cuối: ${formatRelativeVi(new Date(t.lastFinishedAt))}` : ''}
             </div>
           </div>

@@ -1,3 +1,4 @@
+import "@ant-design/v5-patch-for-react-19";
 import { StrictMode, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
@@ -134,7 +135,6 @@ const router = createBrowserRouter([
           { path: "homepage", element: <LazyRoute Component={TeacherDashboard} /> },
           { path: "forum", element: <LazyRoute Component={Statistic} /> },
           { path: "weakness", element: <LazyRoute Component={Weakness} /> },
-          { path: "vocabulary", element: <LazyRoute Component={Vocabulary} /> },
           { path: "test", element: <LazyRoute Component={Test} /> },
           { path: "profile", element: <LazyRoute Component={Profile} /> },
           { path: "userList", element: <LazyRoute Component={UserList} /> },
@@ -171,6 +171,8 @@ const router = createBrowserRouter([
           { path: "testManager", element: <LazyRoute Component={TestManager} /> },
           { path: "testManager/testCreate", element: <LazyRoute Component={TestCreate} /> },
           { path: "testManager/testEdit/:id", element: <LazyRoute Component={TestEdit} /> },
+          { path: "testManager/testDetail/:id", element: <LazyRoute Component={TestDetail} /> },
+          { path: "profile", element: <LazyRoute Component={Profile} /> },
           { path: "teacher-review", element: <LazyRoute Component={TeacherReviewManager} /> },
           { path: "topics", element: <LazyRoute Component={AdminTopicList} /> },
           { path: "topics/:idTopic", element: <LazyRoute Component={AdminTopicEdit} /> },

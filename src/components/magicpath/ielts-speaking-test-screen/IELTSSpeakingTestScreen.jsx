@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { userSpeakingSubmission, finishSpeakingTest } from '@/services/apiSpeaking';
+import { motion as Motion, AnimatePresence } from 'framer-motion';
+import { finishSpeakingTest } from '@/services/apiSpeaking';
 import { toast } from 'react-toastify';
 import PartTab from './PartTab';
 import QuestionNavigator from './QuestionNavigator';
 import QuestionPartScreen from './QuestionPartScreen';
+import { mergeSpeakingRecordings } from './speakingAudio';
 
 const TONE_STYLES = {
   indigo: 'bg-[#6366f1] text-white shadow-[0_4px_0_#4338ca] hover:brightness-110',
@@ -39,7 +40,7 @@ function LiveWave({ recording }) {
         const distance = Math.abs(i - bars / 2);
         const baseH = recording ? 12 + (bars / 2 - distance) * 1.4 : 8;
         return (
-          <motion.div
+          <Motion.div
             key={i}
             animate={recording ? { scaleY: [0.4, 1.4, 0.7, 1.2, 0.5] } : { scaleY: 0.3 }}
             transition={recording ? { duration: 0.6 + (i % 5) * 0.12, repeat: Infinity, delay: i * 0.02 } : {}}
@@ -55,80 +56,110 @@ function LiveWave({ recording }) {
 const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 export const IELTSSpeakingTestScreen = ({ testData, testResultId, userId, onSubmitSuccess }) => {
-  // Normalize parts
-  const parts = useMemo(() => testData?.speakingTasks || testData?.parts || [], [testData]);
-  const part1Questions = useMemo(() => (parts[0]?.questions || []).map((q, i) => ({ id: q.id ?? i + 1, question: q.question || q.content || '' })), [parts]);
-  const cueCard = parts[1] || { topic: 'No cue card', bullets: [] };
-  const part3Questions = useMemo(() => (parts[2]?.questions || []).map((q, i) => ({ id: q.id ?? i + 1, question: q.question || q.content || '' })), [parts]);
+  const tasks = useMemo(() => testData?.speakingTasks || testData?.parts || [], [testData]);
+  const parts = useMemo(() => ['PART1', 'PART2', 'PART3'].map((part, index) =>
+    tasks.find((task) => (task.part || task.partType) === part) ??
+    (tasks[index]?.part || tasks[index]?.partType ? undefined : tasks[index]),
+  ), [tasks]);
+  const part1Questions = useMemo(() => (parts[0]?.questions || []).map((q, i) => ({
+    id: q.idSpeakingQuestion ?? q.id ?? i + 1,
+    question: q.prompt || q.question || q.content || '',
+  })), [parts]);
+  const cueCard = parts[1]?.questions?.[0] || parts[1];
+  const cueCardBullets = cueCard?.bullets || cueCard?.subPrompts;
+  const part3Questions = useMemo(() => (parts[2]?.questions || []).map((q, i) => ({
+    id: q.idSpeakingQuestion ?? q.id ?? i + 1,
+    question: q.prompt || q.question || q.content || '',
+  })), [parts]);
 
   const totalSeconds = (testData?.durationMinutes || 15) * 60;
 
   const [activeTab, setActiveTab] = useState('part1');  // 'part1' | 'part2' | 'part3'
-  const [phase, setPhase] = useState('cuecard-prep');
+  const [phase, setPhase] = useState('part1');
   const [recording, setRecording] = useState(false);
   const [recSeconds, setRecSeconds] = useState(0);
   const [prepSeconds, setPrepSeconds] = useState(60);
   const [notes, setNotes] = useState('');
-  const [audioBlobs, setAudioBlobs] = useState({ part1: null, part2: null, part3: null });
-  const [recordedPart1Ids, setRecordedPart1Ids] = useState([]); // indices of recorded questions
-  const [recordedPart3Ids, setRecordedPart3Ids] = useState([]);
+  const [recordings, setRecordings] = useState({ part1: {}, part2: {}, part3: {} });
   const [submitting, setSubmitting] = useState(false);
   const [currentPart1Idx, setCurrentPart1Idx] = useState(0);
   const [currentPart3Idx, setCurrentPart3Idx] = useState(0);
+  const recordedPart1Ids = Object.keys(recordings.part1).map(Number);
+  const recordedPart3Ids = Object.keys(recordings.part3).map(Number);
+  const part1Done = recordedPart1Ids.length > 0;
+  const part2Audio = recordings.part2[0];
+  const part3Done = recordedPart3Ids.length > 0;
 
-  // Unlock logic: Part 1 always, Part 2 after Part 1 recorded, Part 3 after Part 2 recorded.
   const isUnlocked = (tab) => {
     if (tab === 'part1') return true;
-    if (tab === 'part2') return audioBlobs.part1 !== null || part1Questions.length === 0;
-    if (tab === 'part3') return audioBlobs.part2 !== null;
+    if (tab === 'part2') return part1Done || part1Questions.length === 0;
+    if (tab === 'part3') return Boolean(part2Audio);
     return false;
   };
 
-  // Indices of part1/part3 questions that have been recorded.
-  // Tracked explicitly so the navigator chip coloring stays correct for questions
-  // 1..N-1 even when the single audioBlobs slot has been overwritten by a later recording.
-  const getCompletedPart1Ids = () => recordedPart1Ids;
-  const getCompletedPart3Ids = () => recordedPart3Ids;
-
   const mediaRecorderRef = useRef(null);
+  const requestingMicRef = useRef(false);
   const streamRef = useRef(null);
-  const chunksRef = useRef([]);
+  const submittingRef = useRef(false);
+  const mountedRef = useRef(false);
   const intervalRef = useRef(null);
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+    };
+  }, []);
+
   const startRecording = useCallback(async () => {
+    if (requestingMicRef.current || mediaRecorderRef.current || submittingRef.current) return;
+    requestingMicRef.current = true;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!mountedRef.current || submittingRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       streamRef.current = stream;
       const recorder = new MediaRecorder(stream);
+      const chunks = [];
+      const questionIndex = activeTab === 'part1' ? currentPart1Idx : activeTab === 'part3' ? currentPart3Idx : 0;
       mediaRecorderRef.current = recorder;
-      chunksRef.current = [];
-      recorder.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
+      recorder.ondataavailable = (event) => {
+        if (event.data.size) chunks.push(event.data);
+      };
       recorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
-        const phaseKey = activeTab; // 'part1' | 'part2' | 'part3' — derived from activeTab, not phase
-        if (phaseKey) setAudioBlobs((prev) => ({ ...prev, [phaseKey]: blob }));
-        if (phaseKey === 'part1') {
-          setRecordedPart1Ids((prev) => (prev.includes(currentPart1Idx) ? prev : [...prev, currentPart1Idx]));
+        stream.getTracks().forEach((track) => track.stop());
+        mediaRecorderRef.current = null;
+        streamRef.current = null;
+        if (!mountedRef.current) return;
+        setRecording(false);
+        const blob = new Blob(chunks, { type: recorder.mimeType });
+        if (blob.size) {
+          setRecordings((previous) => ({
+            ...previous,
+            [activeTab]: { ...previous[activeTab], [questionIndex]: blob },
+          }));
         }
-        if (phaseKey === 'part3') {
-          setRecordedPart3Ids((prev) => (prev.includes(currentPart3Idx) ? prev : [...prev, currentPart3Idx]));
-        }
-        streamRef.current?.getTracks().forEach((t) => t.stop());
       };
       recorder.start();
       setRecording(true);
       setRecSeconds(0);
-    } catch (e) {
-      console.error('mic error', e);
+    } catch (error) {
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+      mediaRecorderRef.current = null;
+      console.error('mic error', error);
       toast.error('Không thể truy cập microphone. Vui lòng cho phép trong trình duyệt.');
+    } finally {
+      requestingMicRef.current = false;
     }
   }, [activeTab, currentPart1Idx, currentPart3Idx]);
 
   const stopRecording = useCallback(() => {
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      mediaRecorderRef.current.stop();
-    }
-    setRecording(false);
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') recorder.stop();
   }, []);
 
   // Phase timers
@@ -151,40 +182,18 @@ export const IELTSSpeakingTestScreen = ({ testData, testResultId, userId, onSubm
     return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
   }, [phase, recording]);
 
-  // Upload audio blob when stops
-  useEffect(() => {
-    const phaseKey = activeTab; // 'part1' | 'part2' | 'part3' — derived from activeTab, not phase
-    if (!phaseKey || !testResultId) return;
-    const blob = audioBlobs[phaseKey];
-    if (!blob) return;
-    const taskId = phaseKey === 'part1' ? parts[0]?.id : phaseKey === 'part2' ? parts[1]?.id : parts[2]?.id;
-    const questionId = phaseKey === 'part1' ? part1Questions[currentPart1Idx]?.id : phaseKey === 'part3' ? part3Questions[currentPart3Idx]?.id : null;
-    const formData = new FormData();
-    formData.append('audio', blob, `${phaseKey}.webm`);
-    formData.append('idTestResult', testResultId);
-    if (taskId) formData.append('idSpeakingTask', taskId);
-    if (questionId) formData.append('idQuestion', questionId);
-    userSpeakingSubmission(formData).catch((e) => {
-      console.error('upload speaking failed', e);
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [audioBlobs]);
-
   const handleSubmit = async () => {
-    if (submitting) return false;
+    if (submittingRef.current || mediaRecorderRef.current || requestingMicRef.current) return false;
+    submittingRef.current = true;
     setSubmitting(true);
     try {
-      // ensure all blobs uploaded
-      for (const [key, blob] of Object.entries(audioBlobs)) {
-        if (!blob) continue;
-        const taskId = key === 'part1' ? parts[0]?.id : key === 'part2' ? parts[1]?.id : parts[2]?.id;
-        const fd = new FormData();
-        fd.append('audio', blob, `${key}.webm`);
-        fd.append('idTestResult', testResultId);
-        if (taskId) fd.append('idSpeakingTask', taskId);
-        await userSpeakingSubmission(fd);
+      const formData = new FormData();
+      for (const [part, clips] of Object.entries(recordings)) {
+        const orderedClips = Object.values(clips);
+        if (!orderedClips.length) continue;
+        formData.append(`${part}Audio`, await mergeSpeakingRecordings(orderedClips), `${part}.wav`);
       }
-      const result = await finishSpeakingTest(testResultId, userId, new FormData());
+      const result = await finishSpeakingTest(testResultId, userId, formData);
       toast.success('Nộp bài thành công!');
       try {
         const { notifyTestSubmitted } = await import('@/lib/testEvents');
@@ -197,6 +206,7 @@ export const IELTSSpeakingTestScreen = ({ testData, testResultId, userId, onSubm
     } catch (e) {
       console.error('finish speaking failed', e);
       toast.error('Nộp bài thất bại.');
+      submittingRef.current = false;
       setSubmitting(false);
       return false;
     }
@@ -220,31 +230,31 @@ export const IELTSSpeakingTestScreen = ({ testData, testResultId, userId, onSubm
 
           <div className="flex-1 flex justify-center gap-2 overflow-x-auto min-w-[300px]">
             <PartTab
-              done={audioBlobs.part1 !== null}
+              done={part1Done}
               active={activeTab === 'part1'}
               locked={!isUnlocked('part1')}
               label="Part 1"
               sub="Introduction"
               num="1"
-              onClick={() => setActiveTab('part1')}
+              onClick={() => { if (!recording && !submitting) { setActiveTab('part1'); setPhase('part1'); } }}
             />
             <PartTab
-              done={audioBlobs.part2 !== null}
+              done={Boolean(part2Audio)}
               active={activeTab === 'part2'}
               locked={!isUnlocked('part2')}
               label="Part 2"
               sub="Cue card · 2 phút"
               num="2"
-              onClick={() => setActiveTab('part2')}
+              onClick={() => { if (!recording && !submitting) { setActiveTab('part2'); setPhase(part2Audio ? 'cuecard-talk' : 'cuecard-prep'); } }}
             />
             <PartTab
-              done={audioBlobs.part3 !== null}
+              done={part3Done}
               active={activeTab === 'part3'}
               locked={!isUnlocked('part3')}
               label="Part 3"
               sub="Discussion"
               num="3"
-              onClick={() => setActiveTab('part3')}
+              onClick={() => { if (!recording && !submitting) { setActiveTab('part3'); setPhase('part3'); } }}
             />
           </div>
 
@@ -253,7 +263,7 @@ export const IELTSSpeakingTestScreen = ({ testData, testResultId, userId, onSubm
             <span>{phase === 'cuecard-prep' ? `0:${String(prepSeconds).padStart(2, '0')}` : recording ? fmt(recSeconds) : fmt(totalSeconds)}</span>
           </div>
 
-          <StackedButton tone="coral" onClick={handleSubmit} disabled={submitting}>
+          <StackedButton tone="coral" onClick={handleSubmit} disabled={submitting || recording}>
             {submitting ? 'Đang nộp...' : 'Kết thúc'}
           </StackedButton>
         </div>
@@ -267,8 +277,9 @@ export const IELTSSpeakingTestScreen = ({ testData, testResultId, userId, onSubm
             badge={activeTab === 'part1' ? 'Câu hỏi cá nhân · 4-5 phút' : activeTab === 'part3' ? 'Câu hỏi abstract · 4-5 phút' : 'Long turn'}
             questions={activeTab === 'part1' ? part1Questions : activeTab === 'part3' ? part3Questions : []}
             currentIdx={activeTab === 'part1' ? currentPart1Idx : activeTab === 'part3' ? currentPart3Idx : 0}
-            completedIds={activeTab === 'part1' ? getCompletedPart1Ids() : activeTab === 'part3' ? getCompletedPart3Ids() : []}
+            completedIds={activeTab === 'part1' ? recordedPart1Ids : activeTab === 'part3' ? recordedPart3Ids : []}
             onJump={(idx) => {
+              if (recording || submitting) return;
               if (activeTab === 'part1') setCurrentPart1Idx(idx);
               if (activeTab === 'part3') setCurrentPart3Idx(idx);
             }}
@@ -278,17 +289,17 @@ export const IELTSSpeakingTestScreen = ({ testData, testResultId, userId, onSubm
         <section className="space-y-4">
           <AnimatePresence mode="wait">
             {activeTab === 'part1' && phase !== 'done' && (
-              <motion.div key={`part1-${currentPart1Idx}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+              <Motion.div key={`part1-${currentPart1Idx}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
                 <QuestionPartScreen
                   partNumber={1}
                   partLabel="Introduction"
                   questions={part1Questions}
                   currentIdx={currentPart1Idx}
                   audioKey="part1"
-                  audioBlob={audioBlobs.part1}
+                  audioBlob={recordings.part1[currentPart1Idx]}
                   recording={recording}
                   recSeconds={recSeconds}
-                  LiveWave={LiveWave}
+                  wave={<LiveWave recording={recording} />}
                   onToggleRecord={() => (recording ? stopRecording() : startRecording())}
                   onPrev={() => setCurrentPart1Idx((i) => Math.max(0, i - 1))}
                   onNext={() => {
@@ -300,11 +311,11 @@ export const IELTSSpeakingTestScreen = ({ testData, testResultId, userId, onSubm
                     }
                   }}
                 />
-              </motion.div>
+              </Motion.div>
             )}
 
             {activeTab === 'part2' && phase === 'cuecard-prep' && (
-              <motion.div key="prep" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }} className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_2px_0_#e6e6ed] overflow-hidden">
+              <Motion.div key="prep" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }} className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_2px_0_#e6e6ed] overflow-hidden">
                 <div className="px-6 py-4 bg-gradient-to-r from-[#fef3c7] to-[#fff1f2] border-b-2 border-[#e6e6ed] flex items-center gap-3">
                   <div className="text-2xl animate-pulse">⏳</div>
                   <div>
@@ -319,12 +330,12 @@ export const IELTSSpeakingTestScreen = ({ testData, testResultId, userId, onSubm
                 <div className="p-6 grid md:grid-cols-2 gap-5">
                   <div className="bg-gradient-to-br from-[#eef2ff] via-white to-[#fff1f2] rounded-3xl p-6 border-2 border-[#a5b4fc] shadow-[0_3px_0_#a5b4fc] relative overflow-hidden">
                     <div className="absolute -top-2 -right-2 px-3 py-1 rounded-bl-2xl bg-[#6366f1] text-white text-[10px] font-extrabold uppercase tracking-wider shadow-[0_2px_0_#4338ca]">Cue Card</div>
-                    <h2 className="text-2xl font-black text-[#1e1b4b] mb-4 pr-16" style={{ fontFamily: 'Nunito' }}>{cueCard.topic}</h2>
-                    {cueCard.bullets?.length > 0 && (
+                    <h2 className="text-2xl font-black text-[#1e1b4b] mb-4 pr-16" style={{ fontFamily: 'Nunito' }}>{cueCard?.topic || cueCard?.prompt || 'Cue card'}</h2>
+                    {Array.isArray(cueCardBullets) && cueCardBullets.length > 0 && (
                       <>
                         <div className="text-xs font-bold uppercase tracking-wider text-[#64748b] mb-3">You should say:</div>
                         <ul className="space-y-2">
-                          {cueCard.bullets.map((b, i) => (
+                          {cueCardBullets.map((b, i) => (
                             <li key={i} className="flex items-start gap-2.5 text-sm text-[#1e1b4b] font-semibold">
                               <div className="w-5 h-5 rounded-md bg-[#6366f1] text-white flex items-center justify-center text-[10px] font-black flex-none mt-0.5">{i + 1}</div>
                               <span className="leading-relaxed">{b}</span>
@@ -346,11 +357,11 @@ export const IELTSSpeakingTestScreen = ({ testData, testResultId, userId, onSubm
                   <div className="text-xs font-bold text-[#64748b]">Hệ thống tự động chuyển khi hết thời gian</div>
                   <StackedButton tone="indigo" onClick={() => { setPhase('cuecard-talk'); setPrepSeconds(0); }}>Bắt đầu nói ngay</StackedButton>
                 </div>
-              </motion.div>
+              </Motion.div>
             )}
 
             {activeTab === 'part2' && phase === 'cuecard-talk' && (
-              <motion.div key="talk" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_2px_0_#e6e6ed] overflow-hidden">
+              <Motion.div key="talk" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_2px_0_#e6e6ed] overflow-hidden">
                 <div className="px-6 py-4 bg-gradient-to-r from-[#eef2ff] to-white border-b-2 border-[#e6e6ed] flex items-center gap-3">
                   <div className="text-2xl">🎙</div>
                   <div>
@@ -369,10 +380,10 @@ export const IELTSSpeakingTestScreen = ({ testData, testResultId, userId, onSubm
                 <div className="p-6 space-y-5">
                   <div className="bg-[#fafafc] rounded-2xl p-5 border-2 border-[#e6e6ed]">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-[#64748b] mb-2">Đề bài</div>
-                    <div className="text-base font-extrabold text-[#1e1b4b]" style={{ fontFamily: 'Nunito' }}>{cueCard.topic}</div>
-                    {cueCard.bullets?.length > 0 && (
+                    <div className="text-base font-extrabold text-[#1e1b4b]" style={{ fontFamily: 'Nunito' }}>{cueCard?.topic || cueCard?.prompt || 'Cue card'}</div>
+                    {Array.isArray(cueCardBullets) && cueCardBullets.length > 0 && (
                       <div className="mt-2 flex flex-wrap gap-1.5">
-                        {cueCard.bullets.map((b, i) => <span key={i} className="text-xs px-2.5 py-1 rounded-lg bg-white border border-[#e6e6ed] text-[#64748b] font-semibold">{b.replace(/\.$/, '')}</span>)}
+                        {cueCardBullets.map((b, i) => <span key={i} className="text-xs px-2.5 py-1 rounded-lg bg-white border border-[#e6e6ed] text-[#64748b] font-semibold">{b.replace(/\.$/, '')}</span>)}
                       </div>
                     )}
                   </div>
@@ -398,27 +409,27 @@ export const IELTSSpeakingTestScreen = ({ testData, testResultId, userId, onSubm
                 </div>
 
                 <div className="border-t-2 border-[#e6e6ed] p-4 bg-[#fafafc] flex items-center gap-3">
-                  <StackedButton tone="ghost" onClick={() => { stopRecording(); setAudioBlobs((p) => ({ ...p, part2: null })); }}>↻ Thu lại</StackedButton>
+                  <StackedButton tone="ghost" disabled={recording || submitting} onClick={() => setRecordings((previous) => ({ ...previous, part2: {} }))}>↻ Thu lại</StackedButton>
                   <div className="flex-1 text-center text-xs font-bold text-[#64748b]">
-                    {audioBlobs.part2 ? <span className="text-[#10b981]">✓ Đã lưu audio</span> : 'Tối đa 2 phút · Tối thiểu nên nói 1 phút'}
+                    {part2Audio ? <span className="text-[#10b981]">✓ Đã lưu audio</span> : 'Tối đa 2 phút · Tối thiểu nên nói 1 phút'}
                   </div>
-                  <StackedButton tone="indigo" disabled={!audioBlobs.part2} onClick={() => { setActiveTab('part3'); setPhase('part3'); setCurrentPart3Idx(0); }}>Hoàn thành ✓</StackedButton>
+                  <StackedButton tone="indigo" disabled={!part2Audio || recording || submitting} onClick={() => { setActiveTab('part3'); setPhase('part3'); setCurrentPart3Idx(0); }}>Hoàn thành ✓</StackedButton>
                 </div>
-              </motion.div>
+              </Motion.div>
             )}
 
             {activeTab === 'part3' && phase !== 'done' && (
-              <motion.div key={`part3-${currentPart3Idx}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+              <Motion.div key={`part3-${currentPart3Idx}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
                 <QuestionPartScreen
                   partNumber={3}
                   partLabel="Discussion"
                   questions={part3Questions}
                   currentIdx={currentPart3Idx}
                   audioKey="part3"
-                  audioBlob={audioBlobs.part3}
+                  audioBlob={recordings.part3[currentPart3Idx]}
                   recording={recording}
                   recSeconds={recSeconds}
-                  LiveWave={LiveWave}
+                  wave={<LiveWave recording={recording} />}
                   onToggleRecord={() => (recording ? stopRecording() : startRecording())}
                   onPrev={() => setCurrentPart3Idx((i) => Math.max(0, i - 1))}
                   onNext={async () => {
@@ -431,16 +442,16 @@ export const IELTSSpeakingTestScreen = ({ testData, testResultId, userId, onSubm
                     }
                   }}
                 />
-              </motion.div>
+              </Motion.div>
             )}
 
             {phase === 'done' && (
-              <motion.div key="done" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_2px_0_#e6e6ed] p-8 text-center">
+              <Motion.div key="done" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_2px_0_#e6e6ed] p-8 text-center">
                 <div className="text-6xl mb-4">🎉</div>
                 <h2 className="text-2xl font-black text-[#1e1b4b] mb-2" style={{ fontFamily: 'Nunito' }}>Hoàn thành!</h2>
                 <p className="text-sm text-[#64748b] mb-4">Đang chờ AI chấm điểm. Bạn có thể xem kết quả trong trang review.</p>
-                <div className="text-xs text-[#94a3b8]">Đã tải lên: {Object.values(audioBlobs).filter(Boolean).length}/3 phần</div>
-              </motion.div>
+                <div className="text-xs text-[#94a3b8]">Đã tải lên: {[part1Done, part2Audio, part3Done].filter(Boolean).length}/3 phần</div>
+              </Motion.div>
             )}
           </AnimatePresence>
         </section>

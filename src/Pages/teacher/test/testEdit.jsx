@@ -8,7 +8,8 @@ import { IELTSTestEditor } from "@/components/magicpath/ielts-test-editor/IELTST
 const TestEdit = () => {
   const { idTest, id } = useParams();
   const resolvedTestId = idTest || id;
-  const locationState = useLocation().state?.exam;
+  const location = useLocation();
+  const locationState = location.state?.exam;
 
   const [exam, setExam] = useState(locationState || null);
   const [loading, setLoading] = useState(!locationState);
@@ -66,7 +67,8 @@ const TestEdit = () => {
       message.warning("No test ID to preview");
       return;
     }
-    const url = `/teacher/testManager/testDetail/${resolvedTestId}?preview=teacher`;
+    const basePath = location.pathname.startsWith("/admin") ? "/admin" : "/teacher";
+    const url = `${basePath}/testManager/testDetail/${resolvedTestId}?preview=teacher`;
     window.open(url, "_blank", "noopener,noreferrer");
   };
 

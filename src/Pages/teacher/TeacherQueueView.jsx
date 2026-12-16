@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/context/authContext";
 import {
   getAllPendingTicketsAPI,
@@ -9,7 +9,6 @@ import {
   getTeacherQueueAPI,
   submitTeacherScoreAPI,
   getTeacherCompletedTicketsAPI,
-  getTeacherEarningsAPI,
 } from "@/services/apiTeacherQueue";
 import { IELTSTeacherGradingQueue } from "@/components/magicpath/ielts-teacher-grading-queue/IELTSTeacherGradingQueue";
 
@@ -27,7 +26,7 @@ function normalizeTicket(t) {
     type: (t.type || "WRITING").toUpperCase(),
     student: t.testResult?.user?.nameUser || t.studentName || "Student",
     test: t.testResult?.test?.title || t.testTitle || "—",
-    aiBand: typeof t.aiBandScore === "number" ? t.aiBandScore : Number(t.aiBandScore) || 0,
+    aiBand: t.aiBandScore == null ? null : Number(t.aiBandScore),
     teacherBand: t.teacherBandScore ?? null,
     status,
     date,
@@ -40,9 +39,8 @@ const TeacherQueueView = () => {
   const { user } = useAuth();
   const [pendingRaw, setPendingRaw] = useState([]);
   const [claimedRaw, setClaimedRaw] = useState([]);
-  const [inProgressRaw, setPrintProgressRaw] = useState([]);
+  const [inProgressRaw, setInProgressRaw] = useState([]);
   const [completedRaw, setCompletedRaw] = useState([]);
-  const [monthlyPrintcome, setMonthlyPrintcome] = useState("2.4M");
   const [loading, setLoading] = useState(true);
 
   const fetchAll = async () => {
@@ -55,11 +53,10 @@ const TeacherQueueView = () => {
         ? pendingRes
         : pendingRes?.data || [];
 
-      // 2) Claimed + PrintProgress + Completed come from teacher-specific endpoints
-      const [queueRes, completedRes, earningsRes] = await Promise.allSettled([
+      // 2) Claimed, in progress and completed come from teacher-specific endpoints
+      const [queueRes, completedRes] = await Promise.allSettled([
         getTeacherQueueAPI(user.idUser),
         getTeacherCompletedTicketsAPI(user.idUser),
-        getTeacherEarningsAPI(user.idUser).catch(() => null),
       ]);
 
       const queueArr =
@@ -84,23 +81,9 @@ const TeacherQueueView = () => {
 
       setPendingRaw(pendingArr);
       setClaimedRaw(claimedOnly);
-      setPrintProgressRaw(inProgressOnly);
+      setInProgressRaw(inProgressOnly);
       setCompletedRaw(completedArr);
 
-      if (earningsRes.status === "fulfilled" && earningsRes.value) {
-        const e = earningsRes.value;
-        const total =
-          e?.totalThisMonth ??
-          e?.monthlyPrintcome ??
-          e?.data?.totalThisMonth ??
-          e?.data?.total ??
-          null;
-        if (total != null) {
-          setMonthlyPrintcome(
-            typeof total === "number" ? `${(total / 1_000_000).toFixed(1)}M` : String(total),
-          );
-        }
-      }
     } catch (err) {
       console.error("[TeacherQueueView] fetchAll failed:", err);
     } finally {
@@ -145,35 +128,14 @@ const TeacherQueueView = () => {
     await fetchAll();
   };
 
-  const handleSubmit = async (t) => {
+  const loadDetail = async (ticket) => {
+    const response = await getTicketDetailAPI(ticket.id);
+    return response.data;
+  };
+
+  const handleSubmit = async (ticket, payload) => {
     if (!user?.idUser) throw new Error("No user");
-    // Fetch full detail (criteria, band, etc.) and submit with same payload shape
-    // the legacy modal used so backend stays untouched.
-    const res = await getTicketDetailAPI(t.id);
-    const detail = res?.data || res;
-    const isWriting = (detail?.type || t.type) === "WRITING";
-    // The canvas's ScoringDrawer is a UI mock — for now the simplest valid payload
-    // is bandScore=0 with a placeholder feedback; the existing API contract allows
-    // it. The teacher will see the legacy detail modal flow still wired by the
-    // canvas-aware submit button via the legacy page if needed.
-    await submitTeacherScoreAPI(user.idUser, t.id, {
-      bandScore: 0,
-      feedback: isWriting
-        ? {
-            taskResponse: "",
-            coherenceAndCohesion: "",
-            lexicalResource: "",
-            grammaticalRangeAndAccuracy: "",
-            generalFeedback: "Submitted from canvas — open detail to grade fully.",
-          }
-        : {
-            fluencyAndCoherence: "",
-            lexicalResource: "",
-            grammaticalRangeAndAccuracy: "",
-            pronunciation: "",
-            generalFeedback: "Submitted from canvas — open detail to grade fully.",
-          },
-    });
+    await submitTeacherScoreAPI(user.idUser, ticket.id, payload);
     await fetchAll();
   };
 
@@ -181,9 +143,9 @@ const TeacherQueueView = () => {
     <IELTSTeacherGradingQueue
       tickets={tickets}
       counts={counts}
-      monthlyPrintcome={monthlyPrintcome}
       onClaim={handleClaim}
       onUnclaim={handleUnclaim}
+      onLoadDetail={loadDetail}
       onSubmit={handleSubmit}
       loading={loading}
     />

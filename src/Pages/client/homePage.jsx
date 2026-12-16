@@ -6,13 +6,21 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   getRecomendedTestsAPI,
   getSkillOverviewAPI,
+  getSkillStatusAPI,
   getTestResultByIdUserAPI,
 } from "@/services/apiStatistics";
 import { getGrammarDashboardAPI } from "@/services/apiGrammar";
 import { getStreakAPI, userProfileAPI } from "@/services/apiUser";
 import { getStudyPlanAPI, getDailyCompletionAPI } from "@/services/apiStudyPlanner";
+import { examAttemptPath } from "@/lib/examAttempt";
 import { StartTestAPI } from "@/services/apiDoTest";
 import { useAuth } from "@/context/authContext";
+import {
+  shouldAutoLaunchOnboarding,
+  shouldAutoLaunchTour,
+} from "@/lib/onboardingState";
+import AssessmentProgressBanner from "@/components/onboarding/AssessmentProgressBanner";
+import HomeSpotlightTour from "@/components/onboarding/HomeSpotlightTour";
 
 // --- LessonRow (MagicPath style) ---
 function LessonRow({ icon, title, sub, status, badge }) {
@@ -147,7 +155,7 @@ const formatActivityTime = (date) => {
 // Sections mount in parallel; the page becomes interactive as each
 // section resolves independently. No global Promise.allSettled.
 
-function HeroSection({ idUser, fallbackName }) {
+function HeroSection({ idUser, fallbackName, onStartTour }) {
   const [profile, setProfile] = useState(null);
   const [streak, setStreak] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -214,6 +222,15 @@ function HeroSection({ idUser, fallbackName }) {
             >
               Xem lộ trình
             </button>
+            {onStartTour && (
+              <button
+                type="button"
+                onClick={onStartTour}
+                className="bg-white/15 backdrop-blur text-white px-4 py-2.5 rounded-2xl font-extrabold text-sm border-2 border-white/30 hover:bg-white/25 transition-all cursor-pointer"
+              >
+                ✨ Hướng dẫn
+              </button>
+            )}
           </div>
         </div>
 
@@ -807,6 +824,47 @@ const HomePage = () => {
   const { user } = useAuth();
   const idUser = user?.idUser;
 
+  // Onboarding & Spotlight Tour state (USER role)
+  const [skillStatus, setSkillStatus] = useState(null);
+  const [skillStatusLoading, setSkillStatusLoading] = useState(true);
+  const [tourOpen, setTourOpen] = useState(false);
+
+  useEffect(() => {
+    if (!idUser || user?.role !== "USER") {
+      setSkillStatusLoading(false);
+      return undefined;
+    }
+    let cancelled = false;
+    let tourTimer = null;
+
+    getSkillStatusAPI(idUser)
+      .then((res) => {
+        if (cancelled) return;
+        const data = res?.data ?? res ?? null;
+        setSkillStatus(data);
+        setSkillStatusLoading(false);
+
+        if (shouldAutoLaunchOnboarding({ user, skillStatus: data })) {
+          navigate("/startingPage", { replace: true });
+          return;
+        }
+
+        if (shouldAutoLaunchTour({ user })) {
+          tourTimer = setTimeout(() => {
+            if (!cancelled) setTourOpen(true);
+          }, 600);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setSkillStatusLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      if (tourTimer) clearTimeout(tourTimer);
+    };
+  }, [idUser, user, navigate]);
+
   // Modal state (cross-section: only RecommendedSection needs to open it)
   const [confirmStartOpen, setConfirmStartOpen] = useState(false);
   const [selectedExamToStart, setSelectedExamToStart] = useState(null);
@@ -826,14 +884,7 @@ const HomePage = () => {
       if (testResultData?.idTestResult) {
         message.success("Bắt đầu làm bài!");
         setConfirmStartOpen(false);
-        navigate("/doTest", {
-          state: {
-            idTest: selectedExamToStart.idTest,
-            testType: selectedExamToStart.testType,
-            duration: selectedExamToStart.duration,
-            initialTestResult: testResultData,
-          },
-        });
+        navigate(examAttemptPath(testResultData.idTestResult));
       } else {
         message.error("Không khởi tạo được bài thi.");
       }
@@ -849,18 +900,45 @@ const HomePage = () => {
     <div className="min-h-screen w-full bg-[#fafafc]">
       <main className="max-w-7xl mx-auto px-6 py-6 grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6">
         <div className="space-y-6">
-          <HeroSection idUser={idUser} fallbackName={user?.nameUser} />
-          <SkillsSection idUser={idUser} />
-          <TodayPlanSection idUser={idUser} />
-          <WeaknessSection idUser={idUser} />
+          <HeroSection
+            idUser={idUser}
+            fallbackName={user?.nameUser}
+            onStartTour={user?.role === "USER" ? () => setTourOpen(true) : undefined}
+          />
+          {user?.role === "USER" && (
+            <AssessmentProgressBanner
+              idUser={idUser}
+              skillStatus={skillStatus}
+              loading={skillStatusLoading}
+              onStartTour={() => setTourOpen(true)}
+            />
+          )}
+          <div data-tour="skills-section">
+            <SkillsSection idUser={idUser} />
+          </div>
+          <div data-tour="today-plan">
+            <TodayPlanSection idUser={idUser} />
+          </div>
+          <div data-tour="weakness-section">
+            <WeaknessSection idUser={idUser} />
+          </div>
           <RecommendedSection idUser={idUser} onStartTest={handleRecommendClick} />
           <RecentActivitySection idUser={idUser} />
         </div>
 
-        <aside className="space-y-4 lg:sticky lg:top-[78px] lg:self-start">
+        <aside
+          data-tour="streak-sidebar"
+          className="space-y-4 lg:sticky lg:top-[78px] lg:self-start"
+        >
           <StreakSidebar idUser={idUser} />
         </aside>
       </main>
+
+      <HomeSpotlightTour
+        open={tourOpen}
+        onClose={() => setTourOpen(false)}
+        idUser={idUser}
+      />
 
       <Modal
         title="Xác nhận làm bài"

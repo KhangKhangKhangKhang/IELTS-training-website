@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { Spin, message } from "antd";
 import { useAuth } from "@/context/authContext";
 import { getDailySessionAPI, completeDailyVocabAPI } from "@/services/apiVocab";
+import { getPracticeTopicsAPI } from "@/services/apiTopic";
 import { ArrowLeft, Check, X, RotateCcw, BookOpen, Star, Clock } from "lucide-react";
 import SaveWordModal from "@/components/Vocab/SaveWordModal";
 import FillInPractice from "@/components/Vocab/FillInPractice";
@@ -9,6 +12,9 @@ import MultipleChoicePractice from "@/components/Vocab/MultipleChoicePractice";
 const QUOTA_OPTIONS = [5, 10, 15, 20];
 
 const VocabDaily = () => {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const clozeIntent = searchParams.get("intent") === "cloze";
   const { user } = useAuth();
   const [vocabList, setVocabList] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -28,6 +34,32 @@ const VocabDaily = () => {
 
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [wordToSave, setWordToSave] = useState(null);
+
+  // Topic picker state (for cho-cloze topic picker)
+  const [topics, setTopics] = useState([]);
+  const [loadingTopics, setLoadingTopics] = useState(false);
+
+  useEffect(() => {
+    if (!user?.idUser) return;
+    (async () => {
+      setLoadingTopics(true);
+      try {
+        const res = await getPracticeTopicsAPI(user.idUser);
+        setTopics(res?.data ?? res ?? []);
+      } catch {
+        message.error("Không thể tải danh sách chủ đề");
+      } finally {
+        setLoadingTopics(false);
+      }
+    })();
+  }, [user?.idUser]);
+
+  const handleTopicPick = (idTopic) => {
+    const suffix = clozeIntent ? "?tab=cloze" : "";
+    navigate(`/vocab-daily/topic/${idTopic}${suffix}`);
+  };
+
+  const clozeTopics = topics.filter((t) => (t.clozePassageCount ?? 0) > 0);
 
   useEffect(() => {
     // Auto-load when user changes (but start with quota selector)
@@ -64,36 +96,60 @@ const VocabDaily = () => {
     if (!currentVocab) return;
 
     const quality = isCorrect ? 5 : 1;
-
-    setAnswers(prev => ({
-      ...prev,
+    const nextAnswers = {
+      ...answers,
       [currentVocab.idVocab]: { isCorrect, quality },
-    }));
+    };
+
+    setAnswers(nextAnswers);
 
     if (currentIndex < vocabList.length - 1) {
       setCurrentIndex(prev => prev + 1);
       setIsFlipped(false);
     } else {
-      await submitResults();
+      await submitResults(nextAnswers);
     }
   };
 
-  const submitResults = async () => {
+  const submitResults = async (finalAnswers = answers) => {
     if (!user?.idUser) return;
 
-    const answerList = Object.entries(answers).map(([vocabId, data]) => ({
+    const answerList = Object.entries(finalAnswers).map(([vocabId, data]) => ({
       vocabId,
       isCorrect: data.isCorrect,
     }));
 
     try {
       const result = await completeDailyVocabAPI(user.idUser, answerList);
-      setSummary(result.summary);
+      const fallbackCorrect = answerList.filter((a) => a.isCorrect).length;
+      const fallbackTotal = answerList.length;
+      setSummary(
+        result?.summary || {
+          correct: fallbackCorrect,
+          incorrect: Math.max(0, fallbackTotal - fallbackCorrect),
+          total: fallbackTotal,
+        }
+      );
       setIsCompleted(true);
     } catch (err) {
       console.error("Error submitting results:", err);
       setError("Không thể lưu kết quả.");
     }
+  };
+
+  const handlePracticeComplete = (childSummary) => {
+    if (childSummary && typeof childSummary.total === "number") {
+      const correct = Number(childSummary.correct ?? 0);
+      const total = Number(childSummary.total ?? 0);
+      setSummary({
+        correct,
+        incorrect: Math.max(0, total - correct),
+        total,
+      });
+      setIsCompleted(true);
+      return;
+    }
+    handleRestart();
   };
 
   const handleRestart = () => {
@@ -111,6 +167,55 @@ const VocabDaily = () => {
   const correctCount = Object.values(answers).filter(a => a.isCorrect).length;
 
   if (showQuotaSelector) {
+    if (clozeIntent) {
+      return (
+        <div className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-100 p-4 sm:p-6">
+          <div className="max-w-6xl mx-auto space-y-5">
+            <header className="space-y-1">
+              <span className="inline-block rounded-full bg-[#fef3c7] px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#b45309]">
+                🧩 Cloze — chọn chủ đề
+              </span>
+              <h1 className="text-2xl font-black text-slate-800 mt-2">
+                Chọn chủ đề để bắt đầu cloze
+              </h1>
+              <p className="text-sm text-slate-500 mt-1">
+                Click chủ đề có cloze passage để vào luyện tập.
+              </p>
+            </header>
+            {loadingTopics ? (
+              <div className="flex justify-center py-8">
+                <Spin />
+              </div>
+            ) : clozeTopics.length === 0 ? (
+              <div className="bg-white rounded-2xl shadow p-6 text-center text-sm text-slate-500">
+                Chưa có chủ đề nào có cloze passage. Nhờ admin tạo trong
+                <code className="mx-1 px-1 rounded bg-slate-100">/admin/topics</code>.
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                {clozeTopics.map((t) => (
+                  <button
+                    key={t.idTopic}
+                    onClick={() => handleTopicPick(t.idTopic)}
+                    className="bg-white rounded-2xl shadow p-4 text-left hover:shadow-lg transition-all border-2 border-transparent hover:border-[#6366f1]"
+                  >
+                    <div className="font-bold text-slate-800 mb-1 truncate">{t.nameTopic}</div>
+                    <div className="flex gap-2 text-xs">
+                      <span className="px-2 py-0.5 rounded-full bg-[#eef2ff] text-[#4338ca] font-extrabold">
+                        📚 {t.vocabSeedCount ?? 0} từ
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-[#fef3c7] text-[#b45309] font-extrabold">
+                        🧩 {t.clozePassageCount} cloze
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-100 flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl shadow-xl p-8 max-w-md w-full">
@@ -258,7 +363,7 @@ const VocabDaily = () => {
           <FillInPractice
             count={quota}
             vocabList={vocabList}
-            onComplete={() => setIsCompleted(true)}
+            onComplete={handlePracticeComplete}
           />
         </div>
       </div>
@@ -280,7 +385,7 @@ const VocabDaily = () => {
           <MultipleChoicePractice
             count={quota}
             vocabList={vocabList}
-            onComplete={() => setIsCompleted(true)}
+            onComplete={handlePracticeComplete}
           />
         </div>
       </div>

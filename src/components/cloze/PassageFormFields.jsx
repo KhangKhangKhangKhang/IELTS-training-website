@@ -5,9 +5,9 @@ import { UploadOutlined } from "@ant-design/icons";
 const { TextArea } = Input;
 
 const DIFFICULTY_OPTIONS = [
-  { value: 1, label: "Easy" },
-  { value: 2, label: "Medium" },
-  { value: 3, label: "Hard" },
+  { value: 1, label: "Dễ (Easy)" },
+  { value: 2, label: "Vừa (Medium)" },
+  { value: 3, label: "Khó (Hard)" },
 ];
 
 // Match {{1}}, {{2}}, etc. (positive integer). Whitespace inside braces allowed.
@@ -47,9 +47,27 @@ const PassageFormFields = ({
   topics,
   blanks, setBlanks,
   imageFile, setImageFile,
+  imageUrl, setImageUrl,
   imageRemoved, setImageRemoved,
   initialImageUrl,
 }) => {
+  // Local object URL preview for selected file
+  const filePreview = useMemo(() => {
+    if (!imageFile) return null;
+    try {
+      return URL.createObjectURL(imageFile);
+    } catch {
+      return null;
+    }
+  }, [imageFile]);
+
+  // Clean up object URL when component unmounts or file changes
+  useEffect(() => {
+    return () => {
+      if (filePreview) URL.revokeObjectURL(filePreview);
+    };
+  }, [filePreview]);
+
   // Extract unique positions from passageText, sorted ascending.
   const positions = useMemo(() => {
     const seen = new Set();
@@ -89,86 +107,181 @@ const PassageFormFields = ({
 
   return (
     <>
-      <Form.Item label="Title" required>
+      <Form.Item label="Tiêu đề bài đọc (Title)" required>
         <Input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           maxLength={200}
-          placeholder="e.g. Crime in the City"
+          placeholder="Ví dụ: Crime in the City"
+          className="rounded-xl"
         />
       </Form.Item>
 
       <Form.Item
-        label="Passage text"
+        label={
+          <div className="flex items-center justify-between w-full">
+            <span>Nội dung bài đọc (Passage text)</span>
+            <Button
+              size="small"
+              type="link"
+              onClick={() => {
+                const nextPos = positions.length > 0 ? Math.max(...positions) + 1 : 1;
+                setPassageText((prev) => `${prev} {{${nextPos}}} `);
+              }}
+              className="text-indigo-600 font-bold p-0 text-xs"
+            >
+              + Chèn nhanh ô khuyết ({positions.length > 0 ? Math.max(...positions) + 1 : 1})
+            </Button>
+          </div>
+        }
         required
         extra={
           <span className="text-xs text-[#64748b]">
-            Use <code className="px-1 bg-[#f1f5f9] rounded">{"{{1}}"}</code>,{" "}
-            <code className="px-1 bg-[#f1f5f9] rounded">{"{{2}}"}</code>, … to
-            mark each blank — answer fields appear below automatically.
+            Vị trí ô khuyết được đánh dấu bằng ký hiệu{" "}
+            <code className="px-1.5 py-0.5 bg-indigo-50 text-indigo-700 font-mono rounded">
+              {"{{1}}"}
+            </code>
+            ,{" "}
+            <code className="px-1.5 py-0.5 bg-indigo-50 text-indigo-700 font-mono rounded">
+              {"{{2}}"}
+            </code>{" "}
+            — khi học viên làm bài sẽ hiển thị dưới dạng ô điền từ{" "}
+            <strong className="text-slate-800">(1) [ ________ ]</strong>.
           </span>
         }
       >
         <TextArea
           value={passageText}
           onChange={(e) => setPassageText(e.target.value)}
-          rows={8}
+          rows={7}
           placeholder="The {{1}} of {{2}} has increased significantly…"
+          className="rounded-xl font-body"
         />
       </Form.Item>
 
-      <Form.Item label="Difficulty">
-        <Select
-          value={difficulty}
-          onChange={setDifficulty}
-          options={DIFFICULTY_OPTIONS}
-        />
-      </Form.Item>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
+        <Form.Item label="Mức độ khó (Difficulty)">
+          <Select
+            value={difficulty}
+            onChange={setDifficulty}
+            options={DIFFICULTY_OPTIONS}
+            className="rounded-xl"
+          />
+        </Form.Item>
 
-      <Form.Item label="Topic">
-        <Select
-          allowClear
-          value={idTopic}
-          onChange={setIdTopic}
-          options={topics.map((t) => ({ label: t.nameTopic, value: t.idTopic }))}
-          placeholder="Select a topic (optional)"
-        />
-      </Form.Item>
+        <Form.Item label="Chủ đề (Topic)">
+          <Select
+            allowClear
+            value={idTopic}
+            onChange={setIdTopic}
+            options={topics.map((t) => ({ label: t.nameTopic, value: t.idTopic }))}
+            placeholder="Chọn chủ đề bài đọc (tùy chọn)"
+            className="rounded-xl"
+          />
+        </Form.Item>
+      </div>
 
-      <Form.Item label="Cover image">
-        {initialImageUrl && !imageRemoved && !imageFile && (
-          <div className="mb-2">
-            <img src={initialImageUrl} alt="current" className="max-h-32 rounded" />
-            <Button
-              size="small"
-              danger
-              className="ml-2"
-              onClick={() => setImageRemoved(true)}
+      <Form.Item label="Ảnh minh họa (Cover image)">
+        <div className="space-y-3">
+          {/* Active Image Preview */}
+          {filePreview ? (
+            <div className="flex items-center gap-3 p-2 bg-slate-50 border border-indigo-200 rounded-xl">
+              <img
+                src={filePreview}
+                alt="File preview"
+                className="w-20 h-16 rounded-lg object-cover border border-indigo-300"
+              />
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-semibold text-slate-700 truncate">
+                  {imageFile.name}
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  {Math.round(imageFile.size / 1024)} KB · Sẵn sàng tải lên
+                </p>
+              </div>
+              <Button
+                size="small"
+                danger
+                onClick={() => {
+                  setImageFile(null);
+                }}
+              >
+                Hủy ảnh
+              </Button>
+            </div>
+          ) : !imageRemoved && (initialImageUrl || imageUrl) ? (
+            <div className="flex items-center gap-3 p-2 bg-slate-50 border border-slate-200 rounded-xl">
+              <img
+                src={imageUrl || initialImageUrl}
+                alt="Current preview"
+                className="w-20 h-16 rounded-lg object-cover border border-slate-300"
+                onError={(e) => {
+                  e.target.style.display = "none";
+                }}
+              />
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-semibold text-slate-700 truncate">
+                  {imageUrl || initialImageUrl}
+                </p>
+                <p className="text-[11px] text-emerald-600 font-medium">
+                  Ảnh đang sử dụng
+                </p>
+              </div>
+              <Button
+                size="small"
+                danger
+                onClick={() => {
+                  setImageRemoved(true);
+                  if (setImageUrl) setImageUrl("");
+                }}
+              >
+                Xóa ảnh
+              </Button>
+            </div>
+          ) : null}
+
+          {/* Upload Button + URL input */}
+          <div className="flex flex-col sm:flex-row gap-2">
+            <Upload
+              beforeUpload={(file) => {
+                setImageFile(file);
+                setImageRemoved(false);
+                return false;
+              }}
+              maxCount={1}
+              accept="image/*"
+              showUploadList={false}
             >
-              Remove image
-            </Button>
+              <Button icon={<UploadOutlined />} className="w-full sm:w-auto">
+                {filePreview || (!imageRemoved && (initialImageUrl || imageUrl))
+                  ? "Đổi ảnh từ máy tính"
+                  : "Tải ảnh từ máy tính"}
+              </Button>
+            </Upload>
+
+            {setImageUrl && (
+              <Input
+                placeholder="Hoặc dán URL ảnh trực tiếp (https://...)"
+                value={imageUrl || ""}
+                onChange={(e) => {
+                  setImageUrl(e.target.value);
+                  setImageFile(null);
+                  setImageRemoved(false);
+                }}
+                className="flex-1"
+                allowClear
+              />
+            )}
           </div>
-        )}
-        <Upload
-          beforeUpload={(file) => {
-            setImageFile(file);
-            setImageRemoved(false);
-            return false;
-          }}
-          maxCount={1}
-          accept="image/*"
-          showUploadList={false}
-        >
-          <Button icon={<UploadOutlined />}>Choose new image</Button>
-        </Upload>
+        </div>
       </Form.Item>
 
       <Form.Item
         label={
           <span className="inline-flex items-center gap-2">
-            Blank answers
-            <Tag color={positions.length > 0 ? "blue" : "default"}>
-              {positions.length} detected
+            <span>Đáp án các ô khuyết (Blank answers)</span>
+            <Tag color={positions.length > 0 ? "blue" : "default"} className="rounded-lg">
+              {positions.length} ô khuyết được phát hiện
             </Tag>
           </span>
         }
@@ -176,14 +289,14 @@ const PassageFormFields = ({
         extra={
           <span className="text-xs text-[#64748b]">
             {positions.length === 0
-              ? "Type at least one placeholder in the passage text above."
-              : "Each answer matches a placeholder in the passage."}
+              ? "Hãy nhập ít nhất một vị trí ô khuyết (ví dụ {{1}}) vào nội dung bài đọc ở trên."
+              : "Mỗi ô bên dưới tương ứng với một vị trí ô khuyết trong bài đọc."}
           </span>
         }
       >
         {positions.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-[#cbd5e1] bg-[#f8fafc] p-4 text-center text-sm text-[#64748b]">
-            No {"{{N}}"} placeholders found yet.
+          <div className="rounded-2xl border-2 border-dashed border-[#cbd5e1] bg-[#f8fafc] p-6 text-center text-sm text-[#64748b]">
+            Chưa phát hiện ô khuyết nào trong đoạn văn. Nhấn nút "+ Chèn nhanh ô khuyết" ở trên hoặc nhập ký hiệu {"{{1}}"} vào nội dung.
           </div>
         ) : (
           <div className="space-y-3">
@@ -193,25 +306,27 @@ const PassageFormFields = ({
               return (
                 <div
                   key={pos}
-                  className="rounded-lg border border-[#e6e6ed] bg-white p-3 space-y-2"
+                  className="rounded-2xl border-2 border-[#e6e6ed] bg-white p-3.5 space-y-2 shadow-sm"
                 >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Tag color="blue" className="font-mono">
-                      {`{{${pos}}}`}
-                    </Tag>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 font-bold text-xs">
+                      <span>Ô khuyết</span>
+                      <strong className="text-sm font-black text-indigo-900">({pos})</strong>
+                    </span>
                     <span
-                      className="text-xs text-[#64748b] font-mono truncate max-w-[280px]"
+                      className="text-xs text-[#64748b] truncate max-w-[320px]"
                       title={context}
                     >
-                      {context}
+                      Ngữ cảnh: {context.replace(/\{\{\s*\d+\s*\}\}/g, `(${pos}) ___`)}
                     </span>
                   </div>
                   <Input
-                    placeholder={`Answer for {{${pos}}}`}
+                    placeholder={`Nhập đáp án cho ô (${pos})`}
                     value={blank.correctAnswer ?? ""}
                     onChange={(e) =>
                       updateBlank(pos, { correctAnswer: e.target.value })
                     }
+                    className="rounded-xl"
                   />
                 </div>
               );

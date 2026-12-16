@@ -2,6 +2,14 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createManyAnswersAPI, FinistTestAPI } from '@/services/apiDoTest';
 import { buildLegacyAnswerForAdapter } from '@/services/contractAdapters';
+import { examDurationSeconds, toggleExamChoice } from '@/lib/examAttempt';
+import {
+  clampAudioTime,
+  computeAudioProgress,
+  findListeningSectionForQuestion,
+  resolveListeningAudioUrl,
+} from '@/lib/listeningAudio';
+import { useExamCountdown } from '@/lib/useExamCountdown';
 import { toast } from 'react-toastify';
 
 const TONE_STYLES = {
@@ -119,10 +127,24 @@ function LabelingQuestion({ question, options, imageUrl, value, onChange }) {
   );
 }
 
-function Waveform({ progress, playing }) {
+function Waveform({ progress, playing, interactive, onSeek }) {
   const bars = 64;
   return (
-    <div className="flex items-center gap-[2px] h-12 w-full">
+    <div
+      className={`flex items-center gap-[2px] h-12 w-full ${interactive ? 'cursor-pointer' : 'cursor-default opacity-75'}`}
+      onClick={(e) => {
+        if (!interactive || !onSeek) return;
+        const rect = e.currentTarget.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+        onSeek(ratio);
+      }}
+      role={interactive ? 'slider' : undefined}
+      aria-label="Audio progress"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(progress)}
+    >
       {Array.from({ length: bars }).map((_, i) => {
         const pct = (i / bars) * 100;
         const past = pct < progress;
@@ -143,9 +165,12 @@ function Waveform({ progress, playing }) {
   );
 }
 
-const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const fmt = (s) => {
+  const safe = Number.isFinite(s) && s >= 0 ? Math.floor(s) : 0;
+  return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, '0')}`;
+};
 
-export const IELTSListeningTestScreen = ({ testData, testResultId, userId, initialAnswers, onSubmitSuccess }) => {
+export const IELTSListeningTestScreen = ({ testData, testResultId, userId, startedAt, initialAnswers, onSubmitSuccess }) => {
   const sections = useMemo(() => {
     const parts = testData?.parts || [];
     if (parts.length === 0) return [];
@@ -159,6 +184,7 @@ export const IELTSListeningTestScreen = ({ testData, testResultId, userId, initi
         id: idx + 1,
         title: s.title || `Section ${idx + 1}`,
         context: s.context || s.description || s?.passage?.content || '',
+        audioUrl: s.audioUrl || s.audio_url || s.listeningAudio || '',
         questionRange: [start, Math.max(end, start)],
       };
     });
@@ -180,6 +206,8 @@ export const IELTSListeningTestScreen = ({ testData, testResultId, userId, initi
         // Ưu tiên displayNum từ adapter (số thứ tự BE) trước, fallback idx+1
         displayNum: q.displayNum ?? idx + 1,
         type: q.type || q.questionType || 'FILL_BLANK',
+        questionType: q.questionType,
+        selectionCount: q.selectionCount || 1,
         prompt: q.prompt || q.content || q.questionText || '',
         options,
         wordBank,
@@ -190,8 +218,7 @@ export const IELTSListeningTestScreen = ({ testData, testResultId, userId, initi
   }, [testData]);
 
   const totalQuestions = questions.length;
-  const totalSeconds = (testData?.durationMinutes || 30) * 60;
-  const audioUrl = testData?.audioUrl || testData?.listeningAudio;
+  const totalSeconds = examDurationSeconds(testData, 30);
 
   const [answers, setAnswers] = useState(() => {
     const init = {};
@@ -205,33 +232,96 @@ export const IELTSListeningTestScreen = ({ testData, testResultId, userId, initi
   const [flagged, setFlagged] = useState({});
   const [activeId, setActiveId] = useState(questions[0]?.id || 1);
   const [playing, setPlaying] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [secondsLeft, setSecondsLeft] = useState(totalSeconds);
+  const [audioCurrentTime, setAudioCurrentTime] = useState(0);
+  const [audioDuration, setAudioDuration] = useState(0);
+  const [audioReady, setAudioReady] = useState(false);
+  const [audioError, setAudioError] = useState('');
+  const [muted, setMuted] = useState(false);
+  const [volume, setVolume] = useState(1);
+  const secondsLeft = useExamCountdown(startedAt, totalSeconds);
   const [submitting, setSubmitting] = useState(false);
   const audioRef = useRef(null);
-  const intervalRef = useRef(null);
   const autosaveRef = useRef(null);
+  const saveQueue = useRef(Promise.resolve());
+  const answersChanged = useRef(false);
+  const submittingRef = useRef(false);
+  const autoSubmitted = useRef(false);
 
-  // Timer — auto submit khi hết giờ
+  const active = questions.find((q) => q.id === activeId);
+  const activeDisplayNum = active?.displayNum ?? 1;
+  const currentSection = useMemo(
+    () => findListeningSectionForQuestion(sections, activeDisplayNum),
+    [sections, activeDisplayNum],
+  );
+  const activeAudio = useMemo(
+    () => resolveListeningAudioUrl(testData, currentSection),
+    [testData, currentSection],
+  );
+  const audioUrl = activeAudio.url;
+  const progress = computeAudioProgress(audioCurrentTime, audioDuration);
+
+  // Đồng bộ trạng thái khi đổi nguồn audio (ví dụ chuyển giữa các Section có audio riêng).
   useEffect(() => {
-    if (secondsLeft <= 0) {
-      handleSubmit();
+    setPlaying(false);
+    setAudioCurrentTime(0);
+    setAudioDuration(0);
+    setAudioReady(false);
+    setAudioError('');
+    const el = audioRef.current;
+    if (el) {
+      el.pause();
+      el.currentTime = 0;
+      if (audioUrl) el.load();
+    }
+  }, [audioUrl]);
+
+  useEffect(() => {
+    const el = audioRef.current;
+    if (!el) return;
+    el.muted = muted;
+    el.volume = volume;
+  }, [muted, volume]);
+
+  const handleTogglePlay = useCallback(async () => {
+    const el = audioRef.current;
+    if (!el || !audioUrl) {
+      toast.warning('Đề thi này chưa có tệp âm thanh để phát.');
       return;
     }
-    const t = setInterval(() => setSecondsLeft((s) => s - 1), 1000);
-    return () => clearInterval(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [secondsLeft]);
-
-  // Audio progress (mock — không dùng audio thật)
-  useEffect(() => {
-    if (playing) {
-      intervalRef.current = setInterval(() => setProgress((p) => (p < 100 ? p + 0.5 : 100)), 200);
-    } else if (intervalRef.current) {
-      clearInterval(intervalRef.current);
+    if (audioError) {
+      toast.error(audioError);
+      return;
     }
-    return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
-  }, [playing]);
+    if (!el.paused) {
+      el.pause();
+      return;
+    }
+    try {
+      await el.play();
+    } catch (error) {
+      console.error('Listening audio playback failed', error);
+      setPlaying(false);
+      setAudioError('Không thể phát tệp âm thanh. Kiểm tra định dạng hoặc đường dẫn audio.');
+      toast.error('Không thể phát tệp âm thanh.');
+    }
+  }, [audioError, audioUrl]);
+
+  const handleSeekBy = useCallback((deltaSeconds) => {
+    const el = audioRef.current;
+    if (!el || !audioUrl || audioError) return;
+    const duration = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : audioDuration;
+    const nextTime = clampAudioTime(el.currentTime + deltaSeconds, duration);
+    el.currentTime = nextTime;
+    setAudioCurrentTime(nextTime);
+  }, [audioDuration, audioError, audioUrl]);
+
+  const handleSeekRatio = useCallback((ratio) => {
+    const el = audioRef.current;
+    if (!el || !audioUrl || audioError || audioDuration <= 0) return;
+    const nextTime = clampAudioTime(ratio * audioDuration, audioDuration);
+    el.currentTime = nextTime;
+    setAudioCurrentTime(nextTime);
+  }, [audioDuration, audioError, audioUrl]);
 
   // Build legacy-shape answer items the contract adapter can convert.
   // Defined BEFORE the autosave useEffect that depends on it.
@@ -239,27 +329,41 @@ export const IELTSListeningTestScreen = ({ testData, testResultId, userId, initi
     return Object.entries(answers)
       .map(([qid, val]) => {
         const q = questions.find((x) => x.id === qid || x.id === Number(qid) || String(x.id) === qid);
-        return buildLegacyAnswerForAdapter(qid, val, q?.type);
+        return buildLegacyAnswerForAdapter(qid, val, q?.questionType || q?.type);
       })
       .filter(Boolean);
   }, [answers, questions]);
 
   // Autosave (debounce 1.5s)
   useEffect(() => {
-    if (!testResultId || !userId) return;
+    if (!testResultId || !userId || !answersChanged.current || submittingRef.current) return;
     if (autosaveRef.current) clearTimeout(autosaveRef.current);
     autosaveRef.current = setTimeout(() => {
       const payload = answersToLegacyPayload();
-      if (payload.length === 0) return;
-      createManyAnswersAPI(userId, testResultId, { answers: payload }).catch((e) => {
-        console.warn('autosave failed', e);
-      });
+      saveQueue.current = saveQueue.current.then(() => {
+        if (!submittingRef.current) {
+          return createManyAnswersAPI(userId, testResultId, { answers: payload, replace: true });
+        }
+      }).catch((error) => console.warn('autosave failed', error));
     }, 1500);
     return () => { if (autosaveRef.current) clearTimeout(autosaveRef.current); };
   }, [answers, testResultId, userId, answersToLegacyPayload]);
 
   const setAnswer = useCallback((qid, val) => {
+    answersChanged.current = true;
     setAnswers((prev) => ({ ...prev, [qid]: val }));
+  }, []);
+
+  const selectChoice = useCallback((question, index) => {
+    answersChanged.current = true;
+    setAnswers((prev) => ({
+      ...prev,
+      [question.id]: toggleExamChoice(
+        Array.isArray(prev[question.id]) ? prev[question.id] : [],
+        index,
+        question.selectionCount,
+      ),
+    }));
   }, []);
 
   const toggleFlag = useCallback((qid) => {
@@ -268,13 +372,12 @@ export const IELTSListeningTestScreen = ({ testData, testResultId, userId, initi
 
   const getState = useCallback((qid) => {
     if (flagged[qid]) return 'flagged';
-    if (answers[qid]) return 'answered';
+    if (Array.isArray(answers[qid]) ? answers[qid].length > 0 : Boolean(answers[qid])) return 'answered';
     return 'unanswered';
   }, [flagged, answers]);
 
-  const active = questions.find((q) => q.id === activeId);
   const activeState = active ? getState(active.id) : 'unanswered';
-  const answeredCount = Object.keys(answers).filter((k) => answers[k]).length;
+  const answeredCount = Object.values(answers).filter((value) => Array.isArray(value) ? value.length > 0 : Boolean(value)).length;
   const overallProgress = totalQuestions ? (answeredCount / totalQuestions) * 100 : 0;
 
   const goNext = () => {
@@ -286,8 +389,10 @@ export const IELTSListeningTestScreen = ({ testData, testResultId, userId, initi
     if (idx > 0) setActiveId(questions[idx - 1].id);
   };
 
-  const handleSubmit = async () => {
-    if (submitting) return;
+  const handleSubmit = useCallback(async () => {
+    if (!testResultId || !userId || submittingRef.current) return;
+    submittingRef.current = true;
+    clearTimeout(autosaveRef.current);
     setSubmitting(true);
     try {
       const payload = answersToLegacyPayload();
@@ -307,9 +412,16 @@ export const IELTSListeningTestScreen = ({ testData, testResultId, userId, initi
     } catch (e) {
       console.error('submit failed', e);
       toast.error('Nộp bài thất bại. Vui lòng thử lại.');
+      submittingRef.current = false;
       setSubmitting(false);
     }
-  };
+  }, [answersToLegacyPayload, onSubmitSuccess, secondsLeft, testResultId, totalSeconds, userId]);
+
+  useEffect(() => {
+    if (secondsLeft > 0 || !testResultId || autoSubmitted.current) return;
+    autoSubmitted.current = true;
+    handleSubmit();
+  }, [secondsLeft, testResultId, handleSubmit]);
 
   if (!testData || questions.length === 0) {
     return (
@@ -321,7 +433,34 @@ export const IELTSListeningTestScreen = ({ testData, testResultId, userId, initi
 
   return (
     <div className="min-h-screen w-full bg-[#fafafc] flex flex-col">
-      <audio ref={audioRef} src={audioUrl} onEnded={() => setPlaying(false)} />
+      <audio
+        ref={audioRef}
+        src={audioUrl || undefined}
+        preload="metadata"
+        onLoadedMetadata={(e) => {
+          const d = e.currentTarget.duration;
+          setAudioDuration(Number.isFinite(d) && d > 0 ? d : 0);
+          setAudioReady(true);
+          setAudioError('');
+        }}
+        onTimeUpdate={(e) => {
+          setAudioCurrentTime(e.currentTarget.currentTime || 0);
+        }}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={(e) => {
+          setPlaying(false);
+          if (Number.isFinite(e.currentTarget.duration) && e.currentTarget.duration > 0) {
+            setAudioCurrentTime(e.currentTarget.duration);
+          }
+        }}
+        onError={() => {
+          if (!audioUrl) return;
+          setPlaying(false);
+          setAudioReady(false);
+          setAudioError('Không thể tải tệp âm thanh. Kiểm tra lại đường dẫn audio của đề thi.');
+        }}
+      />
 
       {/* Top bar */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b-2 border-[#e6e6ed]">
@@ -360,19 +499,24 @@ export const IELTSListeningTestScreen = ({ testData, testResultId, userId, initi
         <div className="bg-white border-b-2 border-[#e6e6ed]">
           <div className="max-w-[1440px] mx-auto px-6 py-3 flex items-center gap-3 overflow-x-auto">
             {sections.map((s, i) => {
-              const isCurrent = activeId >= s.questionRange[0] && activeId <= s.questionRange[1];
-              const isDone = s.questionRange[1] < activeId;
+              const isCurrent = activeDisplayNum >= s.questionRange[0] && activeDisplayNum <= s.questionRange[1];
+              const isDone = s.questionRange[1] < activeDisplayNum;
+              const firstQ = questions.find((q) => q.displayNum >= s.questionRange[0] && q.displayNum <= s.questionRange[1]);
               return (
                 <div key={s.id} className="flex items-center gap-3 flex-none">
-                  <div className={`flex items-center gap-3 px-4 py-2 rounded-2xl border-2 ${isCurrent ? 'bg-[#eef2ff] border-[#6366f1] shadow-[0_2px_0_#4338ca]' : isDone ? 'bg-[#d1fae5] border-[#10b981]/40' : 'bg-white border-[#e6e6ed]'}`}>
+                  <button
+                    type="button"
+                    onClick={() => { if (firstQ) setActiveId(firstQ.id); }}
+                    className={`flex items-center gap-3 px-4 py-2 rounded-2xl border-2 text-left transition-all ${isCurrent ? 'bg-[#eef2ff] border-[#6366f1] shadow-[0_2px_0_#4338ca]' : isDone ? 'bg-[#d1fae5] border-[#10b981]/40 hover:border-[#10b981]' : 'bg-white border-[#e6e6ed] hover:border-[#6366f1]'}`}
+                  >
                     <div className={`w-8 h-8 rounded-xl flex items-center justify-center text-sm font-black ${isCurrent ? 'bg-[#6366f1] text-white' : isDone ? 'bg-[#10b981] text-white' : 'bg-[#f1f1f6] text-[#64748b]'}`}>
                       {isDone ? '✓' : s.id}
                     </div>
                     <div>
                       <div className={`text-xs font-extrabold ${isCurrent ? 'text-[#4338ca]' : isDone ? 'text-[#047857]' : 'text-[#64748b]'}`}>{s.title}</div>
-                      <div className="text-[10px] text-[#64748b]">{s.context} · Q{s.questionRange[0]}-{s.questionRange[1]}</div>
+                      <div className="text-[10px] text-[#64748b]">{s.context ? `${s.context} · ` : ''}Q{s.questionRange[0]}-{s.questionRange[1]}</div>
                     </div>
-                  </div>
+                  </button>
                   {i < sections.length - 1 && <div className="w-6 h-0.5 bg-[#e6e6ed]" />}
                 </div>
               );
@@ -389,38 +533,85 @@ export const IELTSListeningTestScreen = ({ testData, testResultId, userId, initi
             <div className="absolute bottom-0 left-0 w-32 h-32 bg-[#fb7185]/20 rounded-full blur-2xl" />
             <div className="relative">
               <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider opacity-80 mb-1">
-                <span className={`inline-block w-2 h-2 rounded-full ${playing ? 'bg-[#fb7185] animate-pulse' : 'bg-white/40'}`} />
-                {playing ? 'Đang phát' : 'Sẵn sàng'}
+                <span className={`inline-block w-2 h-2 rounded-full ${audioError ? 'bg-[#fb7185]' : playing ? 'bg-[#fb7185] animate-pulse' : audioReady ? 'bg-[#34d399]' : 'bg-white/40'}`} />
+                {audioError
+                  ? 'Lỗi tải audio'
+                  : !audioUrl
+                    ? 'Chưa có audio'
+                    : playing
+                      ? 'Đang phát'
+                      : audioReady
+                        ? 'Sẵn sàng'
+                        : 'Đang tải audio...'}
+                {activeAudio.scope === 'section' && currentSection?.title && (
+                  <span className="ml-auto px-2 py-0.5 rounded-full bg-white/15 text-[10px]">{currentSection.title}</span>
+                )}
               </div>
               <h2 className="text-2xl font-black mb-1" style={{ fontFamily: 'Nunito' }}>Listening Audio</h2>
               <p className="text-sm opacity-80 mb-5">{testData?.audioDescription || 'Nghe kỹ và trả lời các câu hỏi bên dưới.'}</p>
 
-              <Waveform progress={progress} playing={playing} />
+              <Waveform
+                progress={progress}
+                playing={playing}
+                interactive={Boolean(audioUrl && audioReady && audioDuration > 0 && !audioError)}
+                onSeek={handleSeekRatio}
+              />
 
               <div className="flex items-center justify-between text-xs font-mono mt-2 opacity-90">
-                <span>{fmt(Math.floor((progress / 100) * totalSeconds))}</span>
-                <span>{fmt(totalSeconds)}</span>
+                <span>{fmt(audioCurrentTime)}</span>
+                <span>{audioDuration > 0 ? fmt(audioDuration) : '--:--'}</span>
               </div>
 
-              <div className="flex items-center justify-between mt-5">
+              <div className="flex items-center justify-between gap-3 mt-5">
                 <div className="flex items-center gap-2">
-                  <button onClick={() => { if (audioRef.current) audioRef.current.currentTime = Math.max(0, audioRef.current.currentTime - 10); }} className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center text-lg" title="Lùi 10s">⏮</button>
                   <button
-                    onClick={() => {
-                      if (audioRef.current) {
-                        if (playing) { audioRef.current.pause(); setPlaying(false); }
-                        else { audioRef.current.play().catch(() => {}); setPlaying(true); }
-                      } else {
-                        setPlaying((p) => !p);
-                      }
-                    }}
-                    className="w-14 h-14 rounded-2xl bg-white text-[#4338ca] shadow-[0_4px_0_rgba(0,0,0,0.25)] flex items-center justify-center text-2xl active:translate-y-[2px] active:shadow-[0_2px_0_rgba(0,0,0,0.25)] transition-all"
+                    type="button"
+                    onClick={() => handleSeekBy(-10)}
+                    disabled={!audioUrl || Boolean(audioError)}
+                    className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center text-lg"
+                    title="Lùi 10s"
+                  >⏮</button>
+                  <button
+                    type="button"
+                    onClick={handleTogglePlay}
+                    disabled={!audioUrl || Boolean(audioError)}
+                    className="w-14 h-14 rounded-2xl bg-white text-[#4338ca] shadow-[0_4px_0_rgba(0,0,0,0.25)] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center text-2xl active:translate-y-[2px] active:shadow-[0_2px_0_rgba(0,0,0,0.25)] transition-all"
+                    title={playing ? 'Tạm dừng' : 'Phát audio'}
                   >
                     {playing ? '⏸' : '▶'}
                   </button>
-                  <button onClick={() => { if (audioRef.current) audioRef.current.currentTime = Math.min(audioRef.current.duration || 0, audioRef.current.currentTime + 10); }} className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center text-lg" title="Tới 10s">⏭</button>
+                  <button
+                    type="button"
+                    onClick={() => handleSeekBy(10)}
+                    disabled={!audioUrl || Boolean(audioError)}
+                    className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center text-lg"
+                    title="Tới 10s"
+                  >⏭</button>
                 </div>
-                <button className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center text-sm" title="Volume">🔊</button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMuted((prev) => !prev)}
+                    className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center text-sm"
+                    title={muted || volume === 0 ? 'Bật tiếng' : 'Tắt tiếng'}
+                  >
+                    {muted || volume === 0 ? '🔇' : '🔊'}
+                  </button>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value={muted ? 0 : volume}
+                    onChange={(e) => {
+                      const next = Number(e.target.value);
+                      setVolume(next);
+                      if (next > 0 && muted) setMuted(false);
+                    }}
+                    aria-label="Âm lượng"
+                    className="w-16 accent-[#fb7185] cursor-pointer"
+                  />
+                </div>
               </div>
 
               <div className="mt-5 pt-5 border-t border-white/15 flex items-start gap-3">
@@ -433,8 +624,16 @@ export const IELTSListeningTestScreen = ({ testData, testResultId, userId, initi
             </div>
           </div>
 
-          <div className="bg-white rounded-3xl border-2 border-dashed border-[#e6e6ed] p-5 text-center">
-            <div className="text-xs text-[#64748b]">Audio đang phát — tập trung nghe và ghi đáp án.</div>
+          <div className={`rounded-3xl border-2 border-dashed p-5 text-center ${audioError ? 'bg-[#fff1f2] border-[#fda4af]' : !audioUrl ? 'bg-[#fffbeb] border-[#fcd34d]' : 'bg-white border-[#e6e6ed]'}`}>
+            <div className={`text-xs font-medium ${audioError ? 'text-[#be123c]' : !audioUrl ? 'text-[#b45309]' : 'text-[#64748b]'}`}>
+              {audioError
+                ? audioError
+                : !audioUrl
+                  ? 'Đề thi này chưa được gắn tệp âm thanh (audioUrl trống).'
+                  : playing
+                    ? 'Audio đang phát — tập trung nghe và ghi đáp án.'
+                    : 'Nhấn nút ▶ ở trên để phát âm thanh thật của bài nghe.'}
+            </div>
           </div>
         </section>
 
@@ -448,9 +647,11 @@ export const IELTSListeningTestScreen = ({ testData, testResultId, userId, initi
                     <div className="text-[10px] font-bold uppercase tracking-wider text-[#64748b]">Question {active.displayNum} of {totalQuestions}</div>
                     <div className="text-sm font-extrabold text-[#1e1b4b]">
                       {active.type === 'MCQ' && 'Multiple choice'}
-                      {active.type === 'FILL_BLANK' && 'Fill in the blank'}
+                      {(active.type === 'FILL_BLANK' || active.type === 'SHORT_ANSWER') && 'Fill in the blank / Short answer'}
                       {active.type === 'MATCHING' && 'Matching'}
                       {active.type === 'LABELING' && 'Labeling'}
+                      {active.type === 'TFNG' && 'True / False / Not Given'}
+                      {active.type === 'YES_NO_NOTGIVEN' && 'Yes / No / Not Given'}
                     </div>
                   </div>
                 </div>
@@ -467,17 +668,20 @@ export const IELTSListeningTestScreen = ({ testData, testResultId, userId, initi
 
                     {active.type === 'MCQ' && active.options?.length > 0 && (
                       <div className="space-y-2.5">
+                        {active.selectionCount > 1 && (
+                          <p className="text-sm text-slate-600">Chọn {active.selectionCount} đáp án</p>
+                        )}
                         {active.options.map((opt, idx) => {
                           const letter = String.fromCharCode(65 + idx);
                           const label = typeof opt === 'string'
                             ? opt
                             : (opt?.text ?? opt?.answer_text ?? opt?.matching_key ?? '');
-                          return <MCQOption key={idx} letter={letter} text={label} selected={answers[active.id] === letter} onClick={() => setAnswer(active.id, letter)} />;
+                          return <MCQOption key={idx} letter={letter} text={label} selected={answers[active.id]?.includes?.(idx) ?? false} onClick={() => selectChoice(active, idx)} />;
                         })}
                       </div>
                     )}
 
-                    {active.type === 'FILL_BLANK' && (
+                    {(active.type === 'FILL_BLANK' || active.type === 'SHORT_ANSWER') && (
                       <div className="space-y-3">
                         <label className="text-xs font-bold uppercase tracking-wide text-[#64748b]">Câu trả lời (NO MORE THAN TWO WORDS AND/OR A NUMBER)</label>
                         <input
@@ -487,6 +691,23 @@ export const IELTSListeningTestScreen = ({ testData, testResultId, userId, initi
                           className="w-full px-4 py-3.5 rounded-2xl border-2 border-[#e6e6ed] focus:border-[#6366f1] focus:shadow-[0_0_0_4px_rgba(99,102,241,0.18)] bg-white font-semibold outline-none transition-all text-lg"
                         />
                         <div className="text-xs text-[#64748b]">💡 Tự động lưu sau 1.5s</div>
+                      </div>
+                    )}
+
+                    {(active.type === 'TFNG' || active.type === 'YES_NO_NOTGIVEN') && (
+                      <div className="space-y-2.5">
+                        {(active.type === 'TFNG'
+                          ? ['TRUE', 'FALSE', 'NOT GIVEN']
+                          : ['YES', 'NO', 'NOT GIVEN']
+                        ).map((opt, idx) => (
+                          <MCQOption
+                            key={opt}
+                            letter={String.fromCharCode(65 + idx)}
+                            text={opt}
+                            selected={answers[active.id] === opt}
+                            onClick={() => setAnswer(active.id, opt)}
+                          />
+                        ))}
                       </div>
                     )}
 

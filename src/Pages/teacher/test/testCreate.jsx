@@ -12,7 +12,7 @@ import {
 } from "@ant-design/icons";
 import { createTestAPI } from "@/services/apiTest";
 import { useAuth } from "@/context/authContext";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import RichTextEditor from "@/components/ui/RichTextEditor";
 
 // ---------- Tokens (match MagicPath IELTS Create Test) ----------
@@ -71,6 +71,7 @@ const inputCls =
 
 // ---------- Page ----------
 const TestCreate = () => {
+  const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
   const [step, setStep] = useState(1);
@@ -537,12 +538,13 @@ const TestCreate = () => {
           type="primary"
           size="large"
           icon={<ArrowRightOutlined />}
-          onClick={() =>
-            createdTest &&
-            navigate(`/teacher/testManager/testEdit/${createdTest.idTest}`, {
-              state: { exam: createdTest },
-            })
-          }
+        onClick={() => {
+          if (!createdTest) return;
+          const basePath = location.pathname.startsWith("/admin") ? "/admin" : "/teacher";
+          navigate(`${basePath}/testManager/testEdit/${createdTest.idTest}`, {
+            state: { exam: createdTest },
+          });
+        }}
           className={chunkyBtn("indigo", "lg")}
         >
           Chuyển đến soạn nội dung →

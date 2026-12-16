@@ -19,11 +19,21 @@ type Props = {
   users?: UserRow[];
   loading?: boolean;
   onAddUser?: (data: UserFormData) => void | Promise<void>;
-  onUpdateUser?: (id: number, data: UserFormData) => void | Promise<void>;
-  onDeleteUser?: (id: number) => void | Promise<void>;
-  onToggleActive?: (id: number, next: boolean) => void | Promise<void>;
+  onUpdateUser?: (id: number | string, data: UserFormData) => void | Promise<void>;
+  onDeleteUser?: (id: number | string) => void | Promise<void>;
+  onToggleActive?: (id: number | string, next: boolean) => void | Promise<void>;
 };
-const toneFor = (id: number) => TONES[Math.abs(id) % TONES.length];
+const toneFor = (id: number | string) => {
+  if (typeof id === 'number' && Number.isFinite(id)) {
+    return TONES[Math.abs(id) % TONES.length];
+  }
+  const str = String(id ?? '');
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
+  }
+  return TONES[hash % TONES.length];
+};
 export const IELTSUserManagement = ({
   users: usersProp = [],
   loading = false,
@@ -65,7 +75,7 @@ export const IELTSUserManagement = ({
       console.error('UserModal save failed', e);
     }
   };
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (id: number | string) => {
     if (!onDeleteUser) return;
     if (typeof window !== 'undefined' && !window.confirm('Xóa người dùng này?')) return;
     try {

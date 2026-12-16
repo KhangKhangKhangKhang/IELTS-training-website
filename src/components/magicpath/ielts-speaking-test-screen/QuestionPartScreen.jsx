@@ -14,7 +14,7 @@ const QuestionPartScreen = ({
   audioBlob,         // Blob | null
   recording,
   recSeconds,
-  LiveWave,          // React component: ({ recording }) => JSX
+  wave,
   onToggleRecord,    // () => void
   onPrev,
   onNext,
@@ -44,7 +44,7 @@ const QuestionPartScreen = ({
       </h2>
 
       <div className="bg-gradient-to-br from-[#1e1b4b] to-[#312e81] rounded-3xl p-6 text-white">
-        <LiveWave recording={recording} />
+        {wave}
         <div className="flex items-center justify-between mt-4">
           <div className="text-xs">
             <div className="opacity-80">Mic input</div>
@@ -75,7 +75,7 @@ const QuestionPartScreen = ({
         <button
           type="button"
           onClick={onPrev}
-          disabled={isFirst}
+          disabled={isFirst || recording}
           className="px-5 py-2.5 text-sm font-extrabold uppercase tracking-wide rounded-2xl bg-white text-[#6366f1] border-2 border-[#e6e6ed] shadow-[0_2px_0_#e6e6ed] active:translate-y-[2px] transition-all disabled:opacity-50 disabled:cursor-not-allowed hover:border-[#6366f1]"
         >
           ← Câu trước
@@ -86,7 +86,7 @@ const QuestionPartScreen = ({
         <button
           type="button"
           onClick={onNext}
-          disabled={!audioBlob}
+          disabled={!audioBlob || recording}
           className="px-5 py-2.5 text-sm font-extrabold uppercase tracking-wide rounded-2xl bg-[#6366f1] text-white shadow-[0_4px_0_#4338ca] active:translate-y-[2px] transition-all disabled:opacity-50 disabled:cursor-not-allowed hover:brightness-110"
         >
           {lastLabel}

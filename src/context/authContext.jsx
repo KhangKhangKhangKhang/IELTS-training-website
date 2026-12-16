@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { introspectAPI } from "@/services/apiAuth";
+import { userProfileAPI } from "@/services/apiUser";
+import { refreshAccessToken } from "@/services/axios.custom";
 import Cookies from "js-cookie";
 const AuthContext = createContext(null);
 
@@ -18,31 +20,19 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     const checkAuth = async () => {
-      const token = Cookies.get("accessToken");
-      if (!token) {
-        setIsAuth(false);
-        setUser(null);
-        setLoading(false);
-        return;
-      }
-
       try {
-        const res = await introspectAPI(token);
-        if (res?.data?.active) {
-          const storedUser = Cookies.get("user");
-          setIsAuth(true);
-          setUser(storedUser ? safeParseCookie("user") : null);
-        } else {
-          setIsAuth(false);
-          setUser(null);
-          Cookies.remove("accessToken");
-          Cookies.remove("user");
-        }
-      } catch (error) {
+        const storedUser = safeParseCookie("user");
+        const token = Cookies.get("accessToken");
+        const isActive = token && (await introspectAPI(token))?.data?.active;
+        const authenticated = Boolean(
+          storedUser && (isActive || (await refreshAccessToken())),
+        );
+        setIsAuth(authenticated);
+        setUser(authenticated ? storedUser : null);
+        if (!authenticated) Cookies.remove("accessToken");
+      } catch {
         setIsAuth(false);
         setUser(null);
-        Cookies.remove("accessToken");
-        Cookies.remove("user");
       } finally {
         setLoading(false);
       }
@@ -50,6 +40,35 @@ export const AuthProvider = ({ children }) => {
 
     checkAuth();
   }, []);
+
+  // Hydrate display profile fields (nameUser, avatar, email) so navbar shows real info after login
+  useEffect(() => {
+    if (!isAuth || !user?.idUser || user?.nameUser) return undefined;
+    let cancelled = false;
+    userProfileAPI(user.idUser)
+      .then((res) => {
+        if (cancelled) return;
+        const data = res?.data ?? res;
+        if (!data?.idUser) return;
+        setUser((prev) => {
+          if (!prev || prev.idUser !== data.idUser) return prev;
+          const merged = {
+            ...prev,
+            nameUser: data.nameUser ?? prev.nameUser,
+            email: data.email ?? prev.email,
+            avatar: data.avatar ?? prev.avatar,
+          };
+          Cookies.set("user", JSON.stringify(merged));
+          return merged;
+        });
+      })
+      .catch(() => {
+        /* ignore hydration failure */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuth, user?.idUser, user?.nameUser]);
 
   const value = useMemo(
     () => ({ user, isAuth, loading, setUser, setIsAuth }),
@@ -63,4 +82,5 @@ export const AuthProvider = ({ children }) => {
   );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components -- Keep the context hook with its provider.
 export const useAuth = () => useContext(AuthContext);

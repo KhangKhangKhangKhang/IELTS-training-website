@@ -31,16 +31,17 @@ const SubscriptionNavbarButton = () => {
 
   if (subscription) {
     const n = daysRemaining(subscription.expiresAt);
+    const pkgName = subscription.package?.name || "Pro";
     return (
       <motion.button
         whileHover={{ y: -1 }}
         whileTap={{ y: 1 }}
         onClick={goToSubscription}
-        className="px-4 py-2 rounded-2xl bg-gradient-to-br from-[#fb7185] to-[#f59e0b] shadow-[0_4px_0_#b45309] text-white text-sm font-extrabold flex items-center gap-2"
-        title="Quản lý gói Pro"
+        className="px-4 py-2 rounded-2xl bg-gradient-to-br from-[#fb7185] to-[#f59e0b] shadow-[0_4px_0_#b45309] text-white text-sm font-extrabold flex items-center gap-2 max-w-[220px]"
+        title={`${pkgName} · còn ${n} ngày — Bấm để quản lý gói`}
       >
-        <span className="leading-none">🔥</span>
-        <span className="leading-none">Pro · còn {n} ngày</span>
+        <span className="leading-none shrink-0">🔥</span>
+        <span className="leading-none truncate">{pkgName} · còn {n} ngày</span>
       </motion.button>
     );
   }

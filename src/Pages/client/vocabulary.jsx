@@ -761,6 +761,18 @@ const Vocabulary = () => {
         {/* === TAB: Luyện tập === */}
         {tab === "practice" && (
           <div className="space-y-5">
+            {/* 3 practice modes grid (1 hàng trên lg) */}
+            <section>
+              <h2 className="text-lg font-black text-slate-800 dark:text-white mb-3" style={{ fontFamily: "Nunito, sans-serif" }}>
+                Chế độ luyện tập
+              </h2>
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                <PracticeModeCard icon="✍️" title="Điền từ" desc="Điền từ vào câu hoàn chỉnh từ ngữ cảnh." count="15 câu · 6 phút" gradient="from-[#06b6d4] to-[#0891b2]" accent="bg-[#06b6d4]" onClick={() => navigate("/vocabulary?mode=fill")} />
+                <PracticeModeCard icon="📝" title="Trắc nghiệm" desc="Chọn đáp án đúng trong 4 lựa chọn." count="20 câu · 8 phút" gradient="from-[#a855f7] to-[#7e22ce]" accent="bg-[#a855f7]" onClick={() => navigate("/vocabulary?mode=multiple")} />
+                <PracticeModeCard icon="🧩" title="Cloze" desc="Điền từ vào đoạn văn theo chủ đề." count="3 cloze · 5 phút" gradient="from-[#10b981] to-[#047857]" accent="bg-[#10b981]" onClick={() => navigate("/vocab-daily?intent=cloze")} />
+              </div>
+            </section>
+
             {/* Daily session card với flashcard 3D */}
             <section className="bg-white dark:bg-slate-800 rounded-3xl border-2 border-slate-200 dark:border-slate-700 shadow-[0_3px_0_#e6e6ed] p-5 sm:p-6">
               <div className="flex items-center justify-between mb-4">
@@ -797,19 +809,6 @@ const Vocabulary = () => {
                 >
                   Bắt đầu phiên →
                 </button>
-              </div>
-            </section>
-
-            {/* 5 practice modes grid (1 hàng trên lg) */}
-            <section>
-              <h2 className="text-lg font-black text-slate-800 dark:text-white mb-3" style={{ fontFamily: "Nunito, sans-serif" }}>
-                Chế độ luyện tập
-              </h2>
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-                <PracticeModeCard icon="✍️" title="Điền từ" desc="Điền từ vào câu hoàn chỉnh từ ngữ cảnh." count="15 câu · 6 phút" gradient="from-[#06b6d4] to-[#0891b2]" accent="bg-[#06b6d4]" onClick={() => navigate("/vocabulary?mode=fill")} />
-                <PracticeModeCard icon="📝" title="Trắc nghiệm" desc="Chọn đáp án đúng trong 4 lựa chọn." count="20 câu · 8 phút" gradient="from-[#a855f7] to-[#7e22ce]" accent="bg-[#a855f7]" onClick={() => navigate("/vocabulary?mode=multiple")} />
-                <PracticeModeCard icon="👂" title="Listening" desc="Nghe và viết lại từ. Cải thiện cả phát âm." gradient="from-[#fb7185] to-[#e11d48]" accent="bg-[#fb7185]" comingSoon onClick={() => setComingSoon("Listening")} />
-                <PracticeModeCard icon="🔗" title="Matching" desc="Nối từ với nghĩa hoặc định nghĩa." gradient="from-[#f59e0b] to-[#d97706]" accent="bg-[#f59e0b]" comingSoon onClick={() => setComingSoon("Matching")} />
               </div>
             </section>
 

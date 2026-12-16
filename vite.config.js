@@ -20,6 +20,6 @@ export default defineConfig({
   },
   server: {
     host: "0.0.0.0", // mở cho LAN
-    port: 3001, // giữ nguyên cổng bạn đang dùng
+    port: 2999,
   },
 });

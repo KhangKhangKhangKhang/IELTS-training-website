@@ -1,7 +1,7 @@
 import API from "./axios.custom";
 
 export const loginAPI = (data) => {
-  return API.post("/auth/login", data);
+  return API.post("/auth/login", data, { skipAuthRefresh: true });
 };
 
 export const signupAPI = async (data) => {
@@ -40,16 +40,11 @@ export const resetPasswordAPI = async (data) => {
 };
 
 export const introspectAPI = async (data) => {
-  const res = await API.post("/auth/introspect", { token: data });
+  const res = await API.post("/auth/introspect", { token: data }, { skipAuthRefresh: true });
   return res.data; // { active: true/false, ... }
 };
 
 export const resetPasswordOTP = async (data) => {
   const res = await API.post("/auth/checkotp-reset-password", data);
   return res.data; // { message: "OTP verified" }
-};
-
-export const refreshTokenAPI = async (token) => {
-  const res = await API.post("/auth/reset-token", { token });
-  return res.data;
 };

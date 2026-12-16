@@ -19,3 +19,8 @@ export const cancelSubscriptionAPI = async () => {
   const res = await API.put("/subscriptions/cancel");
   return res.data;
 };
+
+export const getPaymentStatusAPI = async (txnRef) => {
+  const res = await API.get(`/payment/vnpay/status/${encodeURIComponent(txnRef)}`);
+  return res.data;
+};

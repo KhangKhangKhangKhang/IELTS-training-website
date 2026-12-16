@@ -78,12 +78,29 @@ const AdminUserList = () => {
     }
   };
 
-  // The MagicPath UI exposes a toggle button but no dedicated API for
-  // active/inactive; treat it as an in-memory optimistic update for now.
-  const handleToggleActive = async (id) => {
+  const handleToggleActive = async (id, next) => {
+    let previousActive;
     setUsers((prev) =>
-      prev.map((u) => (u.id === id ? { ...u, active: !u.active } : u))
+      prev.map((u) => {
+        if (u.id === id) {
+          previousActive = u.active;
+          return { ...u, active: next };
+        }
+        return u;
+      })
     );
+    try {
+      await updateUserAPI(id, toFormData({ isActive: next }));
+      message.success(next ? "Đã mở khóa tài khoản" : "Đã khóa tài khoản");
+    } catch (e) {
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === id ? { ...u, active: previousActive ?? !next } : u
+        )
+      );
+      message.error("Cập nhật trạng thái thất bại");
+      throw e;
+    }
   };
 
   return (
@@ -98,6 +115,10 @@ const AdminUserList = () => {
   );
 };
 
+const VALID_GENDERS = ["Male", "Female"];
+const VALID_LEVELS = ["Low", "Mid", "High", "Great"];
+const VALID_ACCOUNT_TYPES = ["LOCAL", "GOOGLE"];
+
 // Map backend user → MagicPath UserRow shape.
 const normalize = (u) => ({
   id: u.idUser ?? u.id,
@@ -105,14 +126,27 @@ const normalize = (u) => ({
   email: u.email ?? "—",
   phone: u.phoneNumber ?? u.phone ?? "",
   role: (u.role ?? "USER").toUpperCase(),
+  gender: VALID_GENDERS.includes(u.gender) ? u.gender : "Male",
+  level: VALID_LEVELS.includes(u.level) ? u.level : "Mid",
+  accountType: VALID_ACCOUNT_TYPES.includes(u.accountType)
+    ? u.accountType
+    : "LOCAL",
   active: u.isActive !== false,
 });
+
+const FIELD_MAP = {
+  name: "nameUser",
+  phone: "phoneNumber",
+};
 
 // Build multipart/form-data payload expected by the backend user APIs.
 const toFormData = (data) => {
   const fd = new FormData();
   Object.entries(data).forEach(([k, v]) => {
-    if (v != null) fd.append(k, v);
+    if (v == null) return;
+    const key = FIELD_MAP[k] ?? k;
+    if (key === "phoneNumber" && String(v).trim() === "") return;
+    fd.append(key, v);
   });
   return fd;
 };

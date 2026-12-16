@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Card, Badge, PillButton } from './adminUI';
 type Policy = {
   autoApproveThreshold: number;
@@ -15,6 +15,13 @@ export function ModerationPolicy({ initial, onSave }: PolicyProps = {}) {
   const [reject, setReject] = useState(initial?.autoRejectThreshold ?? 20);
   const [sla, setSla] = useState(initial?.reviewSlaHours ?? 24);
   const [words, setWords] = useState<string[]>(initial?.blockedWords ?? []);
+  useEffect(() => {
+    if (!initial) return;
+    setApprove(initial.autoApproveThreshold ?? 80);
+    setReject(initial.autoRejectThreshold ?? 20);
+    setSla(initial.reviewSlaHours ?? 24);
+    setWords(Array.isArray(initial.blockedWords) ? initial.blockedWords : []);
+  }, [initial]);
   const [draft, setDraft] = useState('');
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -102,6 +109,11 @@ type CommissionProps = {
 export function CommissionConfig({ initial, onSave }: CommissionProps = {}) {
   const [writing, setWriting] = useState(initial?.writing ?? 50000);
   const [speaking, setSpeaking] = useState(initial?.speaking ?? 40000);
+  useEffect(() => {
+    if (!initial) return;
+    setWriting(initial.writing ?? 50000);
+    setSpeaking(initial.speaking ?? 40000);
+  }, [initial]);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const fmt = (n: number) => n.toLocaleString('vi-VN');

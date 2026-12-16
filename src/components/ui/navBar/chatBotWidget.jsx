@@ -18,7 +18,7 @@ import { useAuth } from "@/context/authContext";
 import { useLocation } from "react-router-dom";
 
 const ChatBotWidget = () => {
-  const { user, accessToken } = useAuth();
+  const { user } = useAuth();
   const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -47,8 +47,10 @@ const ChatBotWidget = () => {
   const [loading, setLoading] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
 
-  // Polling ref: poll history sau khi gửi để bắt reply thật từ worker
+  // Polling refs: poll history sau khi gửi để bắt reply thật từ worker
   const pollRef = useRef(null);
+  const activePlaceholderIdRef = useRef(null);
+  const pollInFlightRef = useRef(false);
 
   // Ẩn chatbot khi đang làm bài test
   const isOnTestPage = location.pathname.includes("/doTest");
@@ -66,12 +68,13 @@ const ChatBotWidget = () => {
       clearInterval(pollRef.current);
       pollRef.current = null;
     }
+    pollInFlightRef.current = false;
   };
 
   const loadChatHistory = async () => {
     if (!user?.idUser) return;
     try {
-      const res = await chatHistory(user.idUser, accessToken);
+      const res = await chatHistory(user.idUser);
       if (Array.isArray(res.messages) && res.messages.length > 0) {
         const mapped = res.messages.map((m, idx) => ({
           id: `hist-${idx}-${m.time || ""}`,
@@ -88,9 +91,12 @@ const ChatBotWidget = () => {
 
   const handleClear = async () => {
     if (!user?.idUser) return;
+    activePlaceholderIdRef.current = null;
     stopPolling();
+    setLoading(false);
+    setIsTyping(false);
     try {
-      await clearHistory(user.idUser, accessToken);
+      await clearHistory(user.idUser);
       setMessages([
         {
           id: `welcome-clear-${Date.now()}`,
@@ -107,10 +113,8 @@ const ChatBotWidget = () => {
   // Cleanup polling khi unmount
   useEffect(() => {
     return () => {
-      if (pollRef.current) {
-        clearInterval(pollRef.current);
-        pollRef.current = null;
-      }
+      activePlaceholderIdRef.current = null;
+      stopPolling();
     };
   }, []);
 
@@ -118,17 +122,24 @@ const ChatBotWidget = () => {
   // Khi tìm thấy bot message mới (sau message "user" cuối cùng), thay thế placeholder.
   const startPollingForReply = (placeholderId, sentUserText) => {
     stopPolling();
+    activePlaceholderIdRef.current = placeholderId;
     const startTime = Date.now();
     const TIMEOUT_MS = 60000; // 60s timeout
-    const placeholderIdRef = placeholderId; // capture
+    const normalizedSentText = sentUserText.trim();
 
     pollRef.current = setInterval(async () => {
+      if (activePlaceholderIdRef.current !== placeholderId) {
+        stopPolling();
+        return;
+      }
+
       // Timeout guard
       if (Date.now() - startTime > TIMEOUT_MS) {
+        activePlaceholderIdRef.current = null;
         stopPolling();
         setMessages((prev) =>
           prev.map((m) =>
-            m.id === placeholderIdRef
+            m.id === placeholderId
               ? { ...m, text: "Hết thời gian chờ. Vui lòng thử lại.", isPlaceholder: false }
               : m
           )
@@ -138,57 +149,62 @@ const ChatBotWidget = () => {
         return;
       }
 
+      if (pollInFlightRef.current) return;
+      pollInFlightRef.current = true;
+
       try {
-        const res = await chatHistory(user.idUser, accessToken);
+        const res = await chatHistory(user.idUser);
+        if (activePlaceholderIdRef.current !== placeholderId) return;
         if (!Array.isArray(res.messages)) return;
 
-        // Tìm message user cuối trong BE
-        const lastUserInBE = [...res.messages].reverse().find((m) => m.sender === "user");
+        // Tìm vị trí tin nhắn user cuối cùng trong BE
+        let lastUserIdx = -1;
+        for (let i = res.messages.length - 1; i >= 0; i -= 1) {
+          if (res.messages[i]?.sender === "user") {
+            lastUserIdx = i;
+            break;
+          }
+        }
+        const lastUserInBE = lastUserIdx >= 0 ? res.messages[lastUserIdx] : null;
 
         // Nếu tin nhắn user cuối ở BE chưa phải tin nhắn mình vừa gửi → race condition, chờ
-        if (!lastUserInBE || lastUserInBE.message !== sentUserText) {
+        if (!lastUserInBE || (lastUserInBE.message || "").trim() !== normalizedSentText) {
           return;
         }
 
-        // Tìm message bot cuối trong BE
-        const lastBotInBE = [...res.messages].reverse().find((m) => m.sender === "bot");
+        // Chỉ lấy tin nhắn bot xuất hiện SAU tin nhắn user vừa gửi (tránh lấy lại reply cũ ở câu #2+)
+        const lastBotInBE = res.messages
+          .slice(lastUserIdx + 1)
+          .find((m) => m.sender === "bot");
 
         if (!lastBotInBE) {
           // Worker chưa reply, tiếp tục poll
           return;
         }
 
-        // Đã có bot reply từ worker → thay thế placeholder bằng nội dung thật.
-        // Dùng functional updater để tránh stale closure.
-        let replaced = false;
-        setMessages((prev) => {
-          if (prev.some((m) => m.id === placeholderIdRef && m.isPlaceholder)) {
-            replaced = true;
-            return prev.map((m) =>
-              m.id === placeholderIdRef
-                ? {
-                    id: placeholderIdRef,
-                    sender: "bot",
-                    text: lastBotInBE.message,
-                    timestamp: new Date(),
-                    isPlaceholder: false,
-                  }
-                : m
-            );
-          }
-          return prev;
-        });
-
-        if (replaced) {
-          stopPolling();
-          setLoading(false);
-          setIsTyping(false);
-        } else {
-          // Placeholder đã được thay thế rồi (timeout/error path) → stop poll
-          stopPolling();
-        }
+        // Đã có bot reply từ worker → dừng poll và cập nhật state trực tiếp
+        // (không dựa vào side-effect bên trong setMessages updater do React 19 automatic batching).
+        activePlaceholderIdRef.current = null;
+        stopPolling();
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === placeholderId
+              ? {
+                  id: placeholderId,
+                  sender: "bot",
+                  text: lastBotInBE.message,
+                  timestamp: new Date(),
+                  isPlaceholder: false,
+                }
+              : m
+          )
+        );
+        setLoading(false);
+        setIsTyping(false);
       } catch (err) {
         console.error("Lỗi polling:", err);
+      } finally {
+        pollInFlightRef.current = false;
       }
     }, 2000); // Poll mỗi 2s
   };
@@ -212,19 +228,18 @@ const ChatBotWidget = () => {
     setLoading(true);
 
     try {
-      await sendChat(
-        { idUser: user.idUser, message: userText },
-        accessToken
-      );
+      await sendChat({ idUser: user.idUser, message: userText });
       // Bắt đầu poll để chờ bot reply thật từ worker
       startPollingForReply(placeholderId, userText);
     } catch (err) {
       // Network/API error → hiển thị lỗi luôn, không poll
+      activePlaceholderIdRef.current = null;
       stopPolling();
       setMessages((prev) =>
         prev.map((m) =>
           m.id === placeholderId
             ? {
+                id: placeholderId,
                 sender: "bot",
                 text: "Lỗi kết nối 😢 Vui lòng thử lại.",
                 timestamp: new Date(),

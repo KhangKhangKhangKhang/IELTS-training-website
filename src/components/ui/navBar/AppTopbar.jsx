@@ -174,7 +174,7 @@ const AppTopbar = ({
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, setIsAuth, setUser } = useAuth();
   const notifRef = useRef(null);
   const searchRef = useRef(null);
 
@@ -237,6 +237,8 @@ const AppTopbar = ({
     Cookies.remove("accessToken");
     Cookies.remove("user");
     Cookies.remove("refreshToken");
+    setIsAuth?.(false);
+    setUser?.(null);
     navigate(logoutRedirect);
   };
 
@@ -304,7 +306,10 @@ const AppTopbar = ({
             </button>
 
             {/* Desktop nav (xl to accommodate up to 9 links) */}
-            <div className="hidden xl:flex items-center gap-0.5 bg-slate-100/80 rounded-2xl p-1 shadow-inner border border-slate-200/60">
+            <div
+              data-tour="nav-links"
+              className="hidden xl:flex items-center gap-0.5 bg-slate-100/80 rounded-2xl p-1 shadow-inner border border-slate-200/60"
+            >
               {filteredLinks.map((link) => {
                 const Icon = link.icon;
                 const active = isActive(link.href);
@@ -523,6 +528,7 @@ const AppTopbar = ({
 
               {/* Profile trigger (opens modal directly) */}
               <button
+                data-tour="nav-profile"
                 onClick={() => {
                   if (onOpenProfile) onOpenProfile();
                   else

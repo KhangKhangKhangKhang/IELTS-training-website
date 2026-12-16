@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { message } from "antd";
+import { useAuth } from "@/context/authContext";
 import { IELTSAdminDashboard } from "@/components/magicpath/ielts-admin-dashboard/IELTSAdminDashboard";
 import { getDashboardOverviewAPI } from "@/services/apiTeacherDashboard";
 import { getModerationQueueAPI } from "@/services/apiForum";
@@ -21,6 +22,7 @@ import { getAuditLogsAPI } from "@/services/apiAuditLog";
  * moderation policy, commission config, audit trail.
  */
 const AdminDashboard = () => {
+  const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [overview, setOverview] = useState(null);
   const [users, setUsers] = useState([]);
@@ -35,6 +37,7 @@ const AdminDashboard = () => {
   });
 
   useEffect(() => {
+    if (!user?.idUser) return;
     let mounted = true;
     const load = async () => {
       try {
@@ -42,7 +45,7 @@ const AdminDashboard = () => {
           await Promise.allSettled([
             getDashboardOverviewAPI(),
             getAllUserAPI(),
-            getModerationQueueAPI(),
+            getModerationQueueAPI(user.idUser),
             getAuditLogsAPI({ page: 1, limit: 20 }),
             getCommissionConfigAPI(),
             getModerationPolicyAPI(),
@@ -56,7 +59,7 @@ const AdminDashboard = () => {
           setUsers(Array.isArray(list) ? list : []);
         }
         if (modRes.status === "fulfilled") {
-          const list = modRes.value?.items ?? modRes.value ?? [];
+          const list = modRes.value?.data ?? modRes.value?.items ?? modRes.value ?? [];
           setModerationQueue(Array.isArray(list) ? list : []);
         }
         if (auditRes.status === "fulfilled") {
@@ -81,7 +84,7 @@ const AdminDashboard = () => {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [user?.idUser]);
 
   const totalUsers = users.length;
   const adminCount = users.filter((u) => u.role === "ADMIN").length;

@@ -3,6 +3,7 @@ import { Modal, message, Spin } from "antd";
 import { useNavigate } from "react-router";
 import { useAuth } from "@/context/authContext";
 import { getAPITest } from "@/services/apiTest";
+import { examAttemptPath } from "@/lib/examAttempt";
 import { StartTestAPI, getBestBandByTestAPI } from "@/services/apiDoTest";
 import {
   IELTSTestDiscoveryScreen,
@@ -157,14 +158,7 @@ const TestPage = () => {
       if (testResultData?.idTestResult) {
         message.success("Bắt đầu làm bài!");
         setConfirmModalOpen(false);
-        navigate("/doTest", {
-          state: {
-            idTest: selectedExam.idTest,
-            testType: selectedExam.testType,
-            duration: selectedExam.duration,
-            initialTestResult: testResultData,
-          },
-        });
+        navigate(examAttemptPath(testResultData.idTestResult));
       } else {
         throw new Error("Không lấy được ID bài làm (idTestResult)");
       }
