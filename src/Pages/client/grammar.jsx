@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { message } from "antd";
 import { useNavigate } from "react-router-dom";
 import GrammarStudentView from "./grammar/GrammarStudentView";
 import GrammarTeacherView from "./grammar/GrammarTeacherView";
@@ -183,7 +184,7 @@ const Grammar = () => {
   }, [user?.idUser]);
 
   const handleAddCategory = async () => {
-    if (!newCategory.name.trim()) { alert("Tên chủ đề không được để trống"); return; }
+    if (!newCategory.name.trim()) { message.warning("Tên chủ đề không được để trống"); return; }
     try {
       const res = await createGrammarCategoriesAPI(newCategory);
       const newCategoryData = res.data?.data || res.data;
@@ -197,7 +198,7 @@ const Grammar = () => {
   };
 
   const handleEditCategory = async () => {
-    if (!categoryToEdit || !categoryToEdit.name.trim()) { alert("Tên chủ đề không được để trống"); return; }
+    if (!categoryToEdit || !categoryToEdit.name.trim()) { message.warning("Tên chủ đề không được để trống"); return; }
     try {
       await updateGrammarCategoriesAPI(categoryToEdit, categoryToEdit.idGrammarCategory, user.idUser);
       setGrammarCategories((prev) => prev.map((cat) => cat.idGrammarCategory === categoryToEdit.idGrammarCategory ? categoryToEdit : cat));
@@ -282,7 +283,7 @@ const Grammar = () => {
   };
 
   const handleAddGrammar = async () => {
-    if (!newGrammar.title.trim() || !newGrammar.explanation.trim()) { alert("Tiêu đề và giải thích không được để trống"); return; }
+    if (!newGrammar.title.trim() || !newGrammar.explanation.trim()) { message.warning("Tiêu đề và giải thích không được để trống"); return; }
     try {
       const grammarData = {
         title: newGrammar.title, explanation: newGrammar.explanation, level: newGrammar.level,
@@ -303,7 +304,7 @@ const Grammar = () => {
   };
 
   const handleEditGrammar = async () => {
-    if (!grammarToEdit || !grammarToEdit.title.trim() || !grammarToEdit.explanation.trim()) { alert("Tiêu đề và giải thích không được để trống"); return; }
+    if (!grammarToEdit || !grammarToEdit.title.trim() || !grammarToEdit.explanation.trim()) { message.warning("Tiêu đề và giải thích không được để trống"); return; }
     try {
       const grammarData = {
         title: grammarToEdit.title, explanation: grammarToEdit.explanation, level: grammarToEdit.level,

@@ -10,19 +10,9 @@ import {
   getGrammarLearningSummaryAPI,
   getGrammarLearningTopicsAPI,
 } from "@/services/apiGrammar";
+import { buildGrammarCategoryList } from "@/lib/grammarCategories";
 
 const TOPICS_PAGE_SIZE = 10;
-
-// Stable icon assignment for category fall-back (since BE doesn't store icon).
-const ICON_POOL = ["🕐", "🔀", "🔑", "🔄", "💬", "🔤", "📘", "📐", "✨", "📝"];
-const COLOR_POOL = [
-  "from-[#6366f1] to-[#a855f7]",
-  "from-[#06b6d4] to-[#0891b2]",
-  "from-[#fb7185] to-[#e11d48]",
-  "from-[#a855f7] to-[#7e22ce]",
-  "from-[#f59e0b] to-[#d97706]",
-  "from-[#10b981] to-[#059669]",
-];
 
 const GrammarStudentView = () => {
   const { user } = useAuth();
@@ -102,43 +92,10 @@ const GrammarStudentView = () => {
   }, [user?.idUser, activeCategoryId]);
 
   // Build the categories list for the canvas
-  const categoryList = useMemo(() => {
-    const sysCount = new Map();
-    for (const c of systemCategories) {
-      sysCount.set(c.idGrammarCategory, c.grammars?.length || 0);
-    }
-    const usrCount = new Map();
-    for (const c of userCategories) {
-      usrCount.set(c.idGrammarCategory, (c.grammars || []).length);
-    }
-
-    // Dedupe by idGrammarCategory — user categories win over system when same id.
-    const byId = new Map();
-    for (const c of systemCategories) {
-      byId.set(c.idGrammarCategory, {
-        id: c.idGrammarCategory,
-        name: c.name,
-        count: sysCount.get(c.idGrammarCategory) || 0,
-        done: 0,
-        system: true,
-      });
-    }
-    for (const c of userCategories) {
-      byId.set(c.idGrammarCategory, {
-        id: c.idGrammarCategory,
-        name: c.name,
-        count: usrCount.get(c.idGrammarCategory) || 0,
-        done: 0,
-        system: false,
-      });
-    }
-
-    return Array.from(byId.values()).map((c, i) => ({
-      ...c,
-      icon: ICON_POOL[i % ICON_POOL.length],
-      color: COLOR_POOL[i % COLOR_POOL.length],
-    }));
-  }, [systemCategories, userCategories]);
+  const categoryList = useMemo(
+    () => buildGrammarCategoryList(systemCategories, userCategories),
+    [systemCategories, userCategories]
+  );
 
   if (loading) {
     return (

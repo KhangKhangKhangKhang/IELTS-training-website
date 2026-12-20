@@ -200,3 +200,30 @@ export const getGrammarLearningTopicsAPI = async (idUser, idGrammarCategory) => 
   );
   return res.data;
 };
+
+// Single grammar lesson detail (theory, examples, common mistakes, progress)
+export const getGrammarDetailAPI = async (idGrammar) => {
+  const res = await API.get(`/grammar/${idGrammar}`);
+  return res.data;
+};
+
+// Teacher / Admin CRUD for grammar exercises
+export const getGrammarExercisesTeacherAPI = async (idGrammar) => {
+  const res = await API.get(`/grammar/${idGrammar}/exercises`);
+  return res.data;
+};
+
+export const createGrammarExerciseAPI = async (idGrammar, payload) => {
+  const res = await API.post(`/grammar/${idGrammar}/exercises`, payload);
+  return res.data;
+};
+
+export const updateGrammarExerciseAPI = async (idExercise, payload) => {
+  const res = await API.patch(`/grammar/exercises/${idExercise}`, payload);
+  return res.data;
+};
+
+export const deleteGrammarExerciseAPI = async (idExercise) => {
+  const res = await API.delete(`/grammar/exercises/${idExercise}`);
+  return res.data;
+};
