@@ -1,214 +1,274 @@
 import React, { useEffect, useState, useRef } from "react";
-import { Flame, Trophy, CalendarDays, X } from "lucide-react";
-import { getStreakAPI } from "@/services/apiUser";
+import { Flame, Trophy, CalendarDays, X, Zap, Star } from "lucide-react";
+import { getStreakAPI, userProfileAPI } from "@/services/apiUser";
 import { useAuth } from "@/context/authContext";
 
-const StreakWidget = () => {
+const LEVEL_CONFIG = {
+  Low: {
+    color: "text-slate-700",
+    badge: "bg-slate-100 text-slate-700 border-slate-200",
+    bar: "from-slate-400 to-slate-500",
+    label: "Khởi đầu",
+  },
+  Mid: {
+    color: "text-indigo-700",
+    badge: "bg-indigo-50 text-indigo-700 border-indigo-200",
+    bar: "from-indigo-500 to-blue-500",
+    label: "Trung cấp",
+  },
+  High: {
+    color: "text-purple-700",
+    badge: "bg-purple-50 text-purple-700 border-purple-200",
+    bar: "from-purple-500 to-indigo-500",
+    label: "Cao cấp",
+  },
+  Great: {
+    color: "text-amber-700",
+    badge: "bg-amber-50 text-amber-700 border-amber-200",
+    bar: "from-amber-400 to-orange-500",
+    label: "Xuất sắc",
+  },
+};
+
+const StreakWidget = ({ showXp = true }) => {
   const [streakData, setStreakData] = useState({
     currentStreak: 0,
     longestStreak: 0,
-    isActive: false, // True nếu đã học hôm nay
+    isActive: false,
     loading: true,
+  });
+  const [xpData, setXpData] = useState({
+    xp: 0,
+    xpToNext: 100,
+    level: "Low",
   });
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
   const { user } = useAuth();
 
-  // Xử lý click ra ngoài để đóng popup
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
         setIsOpen(false);
       }
     };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+    const handleEsc = (event) => {
+      if (event.key === "Escape") setIsOpen(false);
+    };
+    if (isOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+      document.addEventListener("keydown", handleEsc);
+    }
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, [isOpen]);
 
-  // Hàm gọi API lấy dữ liệu Streak
-  const fetchStreak = async () => {
-    if (!user || !user.idUser) {
+  const fetchStats = async () => {
+    if (!user?.idUser) {
       setStreakData((prev) => ({ ...prev, loading: false }));
       return;
     }
 
     try {
-      const res = await getStreakAPI(user.idUser);
+      const [streakRes, profileRes] = await Promise.allSettled([
+        getStreakAPI(user.idUser),
+        showXp ? userProfileAPI(user.idUser) : Promise.resolve(null),
+      ]);
 
-      if (res && res.data) {
-        const { lastStudiedAt, currentStreak, longestStreak } = res.data;
-
-        // Logic so sánh ngày (bỏ qua giờ phút)
+      if (streakRes.status === "fulfilled" && streakRes.value?.data) {
+        const { lastStudiedAt, currentStreak, longestStreak } = streakRes.value.data;
         const lastStudyDate = lastStudiedAt
           ? new Date(lastStudiedAt).toDateString()
           : "";
         const today = new Date().toDateString();
-        const isStudiedToday = lastStudyDate === today;
-
         setStreakData({
           currentStreak: currentStreak || 0,
           longestStreak: longestStreak || 0,
-          isActive: isStudiedToday,
+          isActive: lastStudyDate === today,
           loading: false,
         });
       } else {
         setStreakData((prev) => ({ ...prev, loading: false }));
       }
+
+      if (profileRes.status === "fulfilled" && profileRes.value?.data) {
+        const { xp, xpToNext, level } = profileRes.value.data;
+        setXpData({
+          xp: xp || 0,
+          xpToNext: xpToNext || 100,
+          level: level || "Low",
+        });
+      }
     } catch (error) {
-      console.error("Failed to fetch streak:", error);
+      console.error("Failed to fetch streak/XP:", error);
       setStreakData((prev) => ({ ...prev, loading: false }));
     }
   };
 
-  // Effect chính: Gọi API lần đầu & Lắng nghe sự kiện update từ Reading.jsx
   useEffect(() => {
-    // 1. Gọi ngay khi mount
-    fetchStreak();
+    fetchStats();
 
-    // 2. Hàm xử lý khi bắt được sự kiện "streak-update"
-    const handleStreakUpdate = () => {
-      console.log(
-        "🔥 StreakWidget: Nhận tín hiệu nộp bài xong, đang cập nhật..."
-      );
-      fetchStreak();
+    const handleUpdate = () => {
+      fetchStats();
     };
 
-    // 3. Đăng ký lắng nghe
-    window.addEventListener("streak-update", handleStreakUpdate);
+    window.addEventListener("streak-update", handleUpdate);
+    window.addEventListener("xp-update", handleUpdate);
 
-    // 4. Dọn dẹp
     return () => {
-      window.removeEventListener("streak-update", handleStreakUpdate);
+      window.removeEventListener("streak-update", handleUpdate);
+      window.removeEventListener("xp-update", handleUpdate);
     };
-  }, [user]); // Chạy lại nếu user thay đổi
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.idUser, showXp]);
 
-  // Render Skeleton khi đang tải
   if (streakData.loading) {
     return (
-      <div className="animate-pulse bg-slate-800 h-9 w-16 rounded-full border border-slate-700 mx-2" />
+      <div className="animate-pulse bg-slate-200/80 h-10 w-16 rounded-xl border border-slate-200" />
     );
   }
 
-  // Nếu chưa login thì ẩn
   if (!user) return null;
 
+  const xpPercentage = Math.min(
+    100,
+    Math.max(0, Math.round((xpData.xp / Math.max(1, xpData.xpToNext)) * 100))
+  );
+  const remainingXp = Math.max(0, xpData.xpToNext - xpData.xp);
+  const currentLevel = LEVEL_CONFIG[xpData.level] || LEVEL_CONFIG.Low;
+
   return (
-    <div className="relative mx-2" ref={dropdownRef}>
-      {/* --- BUTTON CHÍNH (LỬA) --- */}
+    <div className="relative" ref={dropdownRef}>
+      {/* Compact single pill on navbar (Streak + XP inside dropdown) */}
       <button
-        onClick={() => setIsOpen(!isOpen)}
-        className={`flex items-center gap-1.5 px-3 py-2 rounded-full border transition-all duration-300 relative z-50 ${
+        type="button"
+        onClick={() => setIsOpen((v) => !v)}
+        aria-label="Chuỗi ngày học và kinh nghiệm"
+        aria-expanded={isOpen}
+        title={`Chuỗi ${streakData.currentStreak} ngày${showXp ? ` · ${xpData.xp} XP (${currentLevel.label})` : ""}`}
+        className={`flex items-center gap-1.5 h-10 px-3 rounded-xl border-2 font-extrabold text-sm transition-all duration-150 ${
           streakData.isActive
-            ? "bg-orange-950/30 border-orange-500/50 text-orange-500 hover:bg-orange-900/40 shadow-[0_0_10px_rgba(249,115,22,0.2)]"
-            : "bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700 hover:text-slate-200"
+            ? "bg-orange-50 border-orange-300 text-orange-600 shadow-[0_2px_0_#fdba74] hover:bg-orange-100/80"
+            : "bg-white border-slate-200 text-slate-600 shadow-[0_2px_0_#e2e8f0] hover:border-orange-300 hover:text-orange-600"
         }`}
       >
-        <div className="relative">
+        <div className="relative flex items-center">
           <Flame
-            className={`h-5 w-5 transition-all duration-500 ${
+            className={`h-4 w-4 transition-transform ${
               streakData.isActive
-                ? "fill-orange-500 text-orange-600 drop-shadow-[0_0_8px_rgba(249,115,22,0.8)] animate-pulse"
-                : "fill-transparent text-slate-500"
+                ? "fill-orange-500 text-orange-600"
+                : "text-slate-400"
             }`}
           />
           {streakData.isActive && (
-            <span className="absolute -top-1 right-0 flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-orange-500"></span>
+            <span className="absolute -top-0.5 -right-0.5 flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-orange-500" />
             </span>
           )}
         </div>
-        <span
-          className={`font-bold text-sm ${
-            streakData.isActive ? "text-orange-400" : "text-slate-400"
-          }`}
-        >
-          {streakData.currentStreak}
-        </span>
+        <span>{streakData.currentStreak}</span>
       </button>
 
-      {/* --- POPUP CHI TIẾT --- */}
+      {/* Unified Dropdown: Streak + Kinh nghiệm & Cấp độ */}
       {isOpen && (
-        <div className="absolute right-0 top-full mt-3 w-72 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl p-0 overflow-hidden z-[60] animate-in fade-in zoom-in-95 duration-200 origin-top-right ring-1 ring-white/10">
+        <div className="absolute right-0 top-full mt-2.5 w-80 bg-white border-2 border-[#e6e6ed] rounded-3xl shadow-[0_10px_30px_rgba(30,27,75,0.14)] overflow-hidden z-[60] animate-in fade-in zoom-in-95 duration-150 origin-top-right">
           {/* Header */}
-          <div className="bg-slate-800/50 p-3 border-b border-slate-700 flex justify-between items-center">
-            <h3 className="text-slate-200 font-semibold text-sm flex items-center gap-2">
-              <CalendarDays className="h-4 w-4 text-blue-400" />
-              Thành tích học tập
+          <div className="bg-gradient-to-r from-[#eef2ff] via-white to-[#fff7ed] px-4 py-3 border-b-2 border-[#e6e6ed] flex justify-between items-center">
+            <h3 className="text-[#1e1b4b] font-extrabold text-sm flex items-center gap-2">
+              <CalendarDays className="h-4 w-4 text-[#6366f1]" />
+              Thành tích & Cấp độ
             </h3>
             <button
+              type="button"
               onClick={() => setIsOpen(false)}
-              className="text-slate-400 hover:text-white transition"
+              aria-label="Đóng"
+              className="h-7 w-7 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
-          <div className="p-4 space-y-4">
-            {/* Hàng 1: Chuỗi hiện tại */}
-            <div className="flex items-center justify-between p-3 bg-slate-800 rounded-lg border border-slate-700/50 group hover:border-orange-500/30 transition-colors">
-              <div className="flex items-center gap-3">
-                <div
-                  className={`p-2 rounded-full ${
-                    streakData.isActive ? "bg-orange-500/20" : "bg-slate-700"
-                  }`}
-                >
-                  <Flame
-                    className={`h-6 w-6 ${
-                      streakData.isActive
-                        ? "text-orange-500 fill-orange-500"
-                        : "text-slate-400"
-                    }`}
+          <div className="p-4 space-y-3">
+            {/* Streak 2-col summary */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="p-3 rounded-2xl bg-orange-50/70 border-2 border-orange-200/80">
+                <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-orange-600 mb-1">
+                  <Flame className="h-3.5 w-3.5 fill-orange-500 text-orange-600" />
+                  Chuỗi hiện tại
+                </div>
+                <div className="text-xl font-black text-[#1e1b4b]">
+                  {streakData.currentStreak}{" "}
+                  <span className="text-xs font-bold text-slate-500">ngày</span>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-amber-50/70 border-2 border-amber-200/80">
+                <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-700 mb-1">
+                  <Trophy className="h-3.5 w-3.5 text-amber-500" />
+                  Kỷ lục
+                </div>
+                <div className="text-xl font-black text-[#1e1b4b]">
+                  {streakData.longestStreak}{" "}
+                  <span className="text-xs font-bold text-slate-500">ngày</span>
+                </div>
+              </div>
+            </div>
+
+            {/* XP & Level block (merged inside Streak dropdown) */}
+            {showXp && (
+              <div className="p-3.5 rounded-2xl bg-[#f8fafc] border-2 border-[#e6e6ed] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="h-8 w-8 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center">
+                      <Zap className="h-4 w-4 fill-amber-500 text-amber-500" />
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                        Kinh nghiệm & Cấp độ
+                      </div>
+                      <div className={`text-sm font-black ${currentLevel.color} flex items-center gap-1`}>
+                        <Star className="h-3.5 w-3.5 fill-current" />
+                        {currentLevel.label}
+                      </div>
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-lg border text-[11px] font-extrabold ${currentLevel.badge}`}
+                  >
+                    {xpData.xp} / {xpData.xpToNext} XP
+                  </span>
+                </div>
+
+                <div className="w-full h-2.5 bg-slate-200/80 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full bg-gradient-to-r ${currentLevel.bar} transition-all duration-500 rounded-full`}
+                    style={{ width: `${xpPercentage}%` }}
                   />
                 </div>
-                <div>
-                  <p className="text-xs text-slate-400 font-medium uppercase tracking-wide">
-                    Hiện tại
-                  </p>
-                  <p
-                    className={`text-lg font-bold ${
-                      streakData.isActive ? "text-orange-400" : "text-slate-300"
-                    }`}
-                  >
-                    {streakData.currentStreak} ngày
-                  </p>
+
+                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500">
+                  <span>Tiến độ lên cấp: {xpPercentage}%</span>
+                  <span>Còn {remainingXp} XP</span>
                 </div>
               </div>
-            </div>
+            )}
 
-            {/* Hàng 2: Chuỗi dài nhất */}
-            <div className="flex items-center justify-between p-3 bg-slate-800 rounded-lg border border-slate-700/50 group hover:border-yellow-500/30 transition-colors">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-full bg-yellow-500/20">
-                  <Trophy className="h-6 w-6 text-yellow-500 fill-yellow-500/50" />
-                </div>
-                <div>
-                  <p className="text-xs text-slate-400 font-medium uppercase tracking-wide">
-                    Kỷ lục
-                  </p>
-                  <p className="text-lg font-bold text-yellow-400">
-                    {streakData.longestStreak} ngày
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Thông điệp */}
+            {/* Status message */}
             <div
-              className={`text-center text-xs py-2 px-3 rounded-md ${
+              className={`text-center text-xs font-bold py-2 px-3 rounded-xl border ${
                 streakData.isActive
-                  ? "bg-green-500/10 text-green-400"
-                  : "bg-slate-800 text-slate-400 italic"
+                  ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                  : "bg-indigo-50/70 border-indigo-200/70 text-indigo-700"
               }`}
             >
               {streakData.isActive
-                ? "Tuyệt vời! Bạn đã hoàn thành mục tiêu hôm nay. 🎉"
-                : "Hãy ôn tập ngay để giữ lửa không bị tắt nhé! 🔥"}
+                ? "Tuyệt vời! Bạn đã giữ lửa hôm nay. 🎉"
+                : "Hoàn thành 1 bài học hôm nay để giữ chuỗi & nhận XP! 🔥"}
             </div>
           </div>
-
-          {/* Mũi tên trang trí */}
-          <div className="absolute -top-1.5 right-4 w-3 h-3 bg-slate-800 border-t border-l border-slate-700 rotate-45 z-0"></div>
         </div>
       )}
     </div>

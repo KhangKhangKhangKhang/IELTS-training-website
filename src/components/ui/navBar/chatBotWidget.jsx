@@ -294,6 +294,9 @@ const ChatBotWidget = () => {
       {/* NÚT CHAT FLOATING */}
       <motion.button
         key={isRightSide ? "right-btn" : "left-btn"} // Reset component để tránh lỗi vị trí
+        type="button"
+        aria-label={isOpen ? "Đóng trợ lý AI IELTS" : "Mở trợ lý AI IELTS"}
+        aria-expanded={isOpen}
         drag="x" // Chỉ kéo ngang
         dragConstraints={{ left: 0, right: 0 }}
         dragElastic={0.2}
@@ -448,15 +451,101 @@ const ChatBotWidget = () => {
                           : "bg-white text-gray-800 rounded-2xl rounded-tl-none border border-gray-100"
                           }`}
                       >
-                        {/* --- SỬA LỖI Ở ĐÂY --- */}
-                        {/* Đưa className ra thẻ div bọc ngoài, không để trong ReactMarkdown */}
-                        <div
-                          className={`prose prose-sm max-w-none break-words ${msg.sender === "user" ? "prose-invert" : ""
-                            }`}
-                        >
-                          <ReactMarkdown>{msg.text}</ReactMarkdown>
+                        <div className="text-sm leading-relaxed break-words">
+                          <ReactMarkdown
+                            components={{
+                              p: ({ children }) => (
+                                <p className="mb-2 last:mb-0 leading-relaxed">{children}</p>
+                              ),
+                              h1: ({ children }) => (
+                                <h1 className={`text-base font-extrabold mt-2.5 mb-1.5 first:mt-0 ${msg.sender === "user" ? "text-white" : "text-[#1e1b4b]"}`}>
+                                  {children}
+                                </h1>
+                              ),
+                              h2: ({ children }) => (
+                                <h2 className={`text-[15px] font-extrabold mt-2.5 mb-1 first:mt-0 ${msg.sender === "user" ? "text-white" : "text-[#1e1b4b]"}`}>
+                                  {children}
+                                </h2>
+                              ),
+                              h3: ({ children }) => (
+                                <h3 className={`text-sm font-extrabold mt-2 mb-1 first:mt-0 ${msg.sender === "user" ? "text-white" : "text-[#4338ca]"}`}>
+                                  {children}
+                                </h3>
+                              ),
+                              ul: ({ children }) => (
+                                <ul className="list-disc pl-5 my-1.5 space-y-1">{children}</ul>
+                              ),
+                              ol: ({ children }) => (
+                                <ol className="list-decimal pl-5 my-1.5 space-y-1">{children}</ol>
+                              ),
+                              li: ({ children }) => (
+                                <li className="leading-relaxed">{children}</li>
+                              ),
+                              strong: ({ children }) => (
+                                <strong className={`font-extrabold ${msg.sender === "user" ? "text-white" : "text-[#1e1b4b]"}`}>
+                                  {children}
+                                </strong>
+                              ),
+                              em: ({ children }) => <em className="italic">{children}</em>,
+                              blockquote: ({ children }) => (
+                                <blockquote
+                                  className={`border-l-4 pl-3 py-1 my-2 rounded-r-lg text-xs italic ${
+                                    msg.sender === "user"
+                                      ? "border-white/60 bg-white/10 text-white/95"
+                                      : "border-[#6366f1] bg-[#eef2ff] text-[#334155]"
+                                  }`}
+                                >
+                                  {children}
+                                </blockquote>
+                              ),
+                              code: ({ inline, className, children, ...props }) => {
+                                const isBlock = !inline && (className || String(children).includes("\n"));
+                                if (isBlock) {
+                                  return (
+                                    <pre className="my-2 p-2.5 rounded-xl bg-slate-900 text-slate-100 text-xs font-mono overflow-x-auto leading-relaxed">
+                                      <code {...props}>{children}</code>
+                                    </pre>
+                                  );
+                                }
+                                return (
+                                  <code
+                                    className={`px-1.5 py-0.5 rounded-md text-xs font-mono ${
+                                      msg.sender === "user"
+                                        ? "bg-white/20 text-white"
+                                        : "bg-[#eef2ff] text-[#4338ca]"
+                                    }`}
+                                    {...props}
+                                  >
+                                    {children}
+                                  </code>
+                                );
+                              },
+                              a: ({ href, children }) => (
+                                <a
+                                  href={href}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className={`underline font-semibold ${
+                                    msg.sender === "user"
+                                      ? "text-white hover:text-blue-100"
+                                      : "text-[#4338ca] hover:text-[#6366f1]"
+                                  }`}
+                                >
+                                  {children}
+                                </a>
+                              ),
+                              hr: () => (
+                                <hr
+                                  className={`my-2.5 border-t ${
+                                    msg.sender === "user" ? "border-white/25" : "border-slate-200"
+                                  }`}
+                                />
+                              ),
+                            }}
+                          >
+                            {msg.text}
+                          </ReactMarkdown>
                         </div>
-                        {/* ------------------- */}
                       </div>
                     </div>
                   </motion.div>

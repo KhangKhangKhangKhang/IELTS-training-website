@@ -195,27 +195,29 @@ const ProfileModal = ({ isOpen, onClose, embedded = false }) => {
 
   const card = (
     <div
+      onClick={(e) => e.stopPropagation()}
       className={
         embedded
-          ? "bg-white text-gray-900 [color-scheme:light] rounded-3xl border-2 border-[#e6e6ed] shadow-[0_4px_0_#e6e6ed] w-full max-w-2xl mx-auto overflow-hidden"
-          : "bg-white text-gray-900 [color-scheme:light] rounded-2xl w-full max-w-lg shadow-2xl max-h-[90vh] overflow-y-auto transform transition-all scale-100"
+          ? "bg-white text-[#1e1b4b] [color-scheme:light] rounded-3xl border-2 border-[#e6e6ed] shadow-[0_4px_0_#e6e6ed] w-full max-w-2xl mx-auto overflow-hidden"
+          : "bg-white text-[#1e1b4b] [color-scheme:light] rounded-3xl border-2 border-[#e6e6ed] w-full max-w-lg shadow-[0_20px_50px_rgba(30,27,75,0.22)] max-h-[90vh] overflow-y-auto transform transition-all scale-100"
       }
     >
       {/* Header */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 sticky top-0 bg-white z-10">
+      <div className="flex items-center justify-between px-6 py-4 bg-gradient-to-r from-[#6366f1] via-[#7c3aed] to-[#a855f7] text-white sticky top-0 z-10">
         <div>
-          <h2 className="text-xl font-bold text-gray-800">
+          <h2 className="text-lg font-black text-white" style={{ fontFamily: "Nunito, sans-serif" }}>
             Thông tin cá nhân
           </h2>
-          <p className="text-sm text-gray-500">Cập nhật hồ sơ của bạn</p>
+          <p className="text-xs text-white/85">Cập nhật hồ sơ học tập của bạn</p>
         </div>
         {!embedded && onClose && (
           <button
             type="button"
             onClick={onClose}
-            className="p-2 bg-gray-50 rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-all"
+            aria-label="Đóng hồ sơ"
+            className="h-8 w-8 bg-white/15 rounded-xl text-white hover:bg-white/25 flex items-center justify-center transition-all"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         )}
       </div>
@@ -391,7 +393,7 @@ const ProfileModal = ({ isOpen, onClose, embedded = false }) => {
                 type="button"
                 onClick={onClose}
                 disabled={isLoading}
-                className="flex-1 px-4 py-2.5 text-sm font-semibold text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 rounded-lg transition-colors shadow-sm disabled:opacity-70"
+                className="flex-1 px-4 py-2.5 text-xs font-extrabold uppercase tracking-wide text-[#64748b] bg-white border-2 border-[#e6e6ed] hover:border-[#cbd5e1] rounded-2xl transition-colors disabled:opacity-70"
               >
                 Huỷ bỏ
               </button>
@@ -399,7 +401,7 @@ const ProfileModal = ({ isOpen, onClose, embedded = false }) => {
             <button
               type="submit"
               disabled={isLoading}
-              className="flex-1 px-4 py-2.5 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 rounded-lg shadow-md hover:shadow-lg transition-all flex items-center justify-center disabled:opacity-70 disabled:cursor-not-allowed"
+              className="flex-1 px-4 py-2.5 text-xs font-extrabold uppercase tracking-wide text-white bg-[#6366f1] hover:brightness-110 active:translate-y-[1px] rounded-2xl shadow-[0_4px_0_#4338ca] transition-all flex items-center justify-center disabled:opacity-70 disabled:cursor-not-allowed"
             >
               {isLoading ? (
                 <>
@@ -422,7 +424,10 @@ const ProfileModal = ({ isOpen, onClose, embedded = false }) => {
 
   return (
     // Backdrop mờ
-    <div className="fixed inset-0 bg-gray-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 transition-all duration-300">
+    <div
+      onClick={() => !isLoading && onClose?.()}
+      className="fixed inset-0 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center z-[1000] p-4 transition-all duration-200"
+    >
       {card}
     </div>
   );

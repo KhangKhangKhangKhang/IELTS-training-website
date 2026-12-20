@@ -187,3 +187,199 @@ img.broken-image-fallback {
     opacity: 1;
   }
 }
+
+/* Unified MagicPath Styling for Ant Design overlays & dialogs */
+.ant-modal .ant-modal-content {
+  border-radius: 24px !important;
+  border: 2px solid #e6e6ed !important;
+  box-shadow: 0 20px 50px rgba(30, 27, 75, 0.18) !important;
+  color: #1e1b4b;
+  color-scheme: light;
+}
+
+.ant-modal .ant-modal-header {
+  border-radius: 22px 22px 0 0 !important;
+  border-bottom: 2px solid #f1f5f9 !important;
+  padding-bottom: 12px !important;
+  margin-bottom: 16px !important;
+}
+
+.ant-modal .ant-modal-title {
+  font-family: Nunito, Inter, system-ui, sans-serif !important;
+  font-weight: 800 !important;
+  color: #1e1b4b !important;
+}
+
+.ant-modal .ant-modal-footer {
+  margin-top: 20px !important;
+  padding-top: 12px !important;
+  border-top: 1px solid #f1f5f9 !important;
+}
+
+.ant-btn-primary:not(.ant-btn-dangerous) {
+  background: #6366f1 !important;
+  border-color: #6366f1 !important;
+  box-shadow: 0 3px 0 #4338ca !important;
+  font-weight: 800 !important;
+}
+
+.ant-btn-primary:not(.ant-btn-dangerous):hover {
+  background: #4f46e5 !important;
+  border-color: #4f46e5 !important;
+}
+
+.ant-popover .ant-popover-inner {
+  border-radius: 20px !important;
+  border: 2px solid #e6e6ed !important;
+  box-shadow: 0 12px 30px rgba(30, 27, 75, 0.14) !important;
+}
+
+/* Unified MagicPath Toast & Notification System (AntD message, notification & react-toastify) */
+.ant-message .ant-message-notice-content {
+  border-radius: 16px !important;
+  border: 2px solid #e6e6ed !important;
+  background: #ffffff !important;
+  color: #1e1b4b !important;
+  color-scheme: light;
+  font-family: Nunito, Inter, system-ui, sans-serif !important;
+  font-weight: 700 !important;
+  font-size: 13.5px !important;
+  padding: 10px 16px !important;
+  box-shadow: 0 4px 0 rgba(30, 27, 75, 0.08), 0 12px 28px rgba(30, 27, 75, 0.14) !important;
+}
+
+.ant-message .ant-message-notice-content:has(.ant-message-success) {
+  background: #ecfdf5 !important;
+  border-color: #6ee7b7 !important;
+  color: #065f46 !important;
+  box-shadow: 0 4px 0 #a7f3d0, 0 12px 24px rgba(16, 185, 129, 0.16) !important;
+}
+
+.ant-message .ant-message-notice-content:has(.ant-message-error) {
+  background: #fff1f2 !important;
+  border-color: #fda4af !important;
+  color: #9f1239 !important;
+  box-shadow: 0 4px 0 #fecdd3, 0 12px 24px rgba(244, 63, 94, 0.16) !important;
+}
+
+.ant-message .ant-message-notice-content:has(.ant-message-warning) {
+  background: #fffbeb !important;
+  border-color: #fcd34d !important;
+  color: #92400e !important;
+  box-shadow: 0 4px 0 #fde68a, 0 12px 24px rgba(245, 158, 11, 0.16) !important;
+}
+
+.ant-message .ant-message-notice-content:has(.ant-message-info),
+.ant-message .ant-message-notice-content:has(.ant-message-loading) {
+  background: #eef2ff !important;
+  border-color: #a5b4fc !important;
+  color: #312e81 !important;
+  box-shadow: 0 4px 0 #c7d2fe, 0 12px 24px rgba(99, 102, 241, 0.16) !important;
+}
+
+.ant-message .ant-message-custom-content {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+.ant-message .ant-message-success .anticon { color: #10b981 !important; font-size: 16px !important; }
+.ant-message .ant-message-error .anticon { color: #f43f5e !important; font-size: 16px !important; }
+.ant-message .ant-message-warning .anticon { color: #f59e0b !important; font-size: 16px !important; }
+.ant-message .ant-message-info .anticon,
+.ant-message .ant-message-loading .anticon { color: #6366f1 !important; font-size: 16px !important; }
+
+.ant-notification .ant-notification-notice {
+  border-radius: 20px !important;
+  border: 2px solid #e6e6ed !important;
+  background: #ffffff !important;
+  color: #1e1b4b !important;
+  color-scheme: light;
+  font-family: Nunito, Inter, system-ui, sans-serif !important;
+  padding: 16px 20px !important;
+  box-shadow: 0 4px 0 rgba(30, 27, 75, 0.08), 0 16px 36px rgba(30, 27, 75, 0.16) !important;
+}
+
+.ant-notification .ant-notification-notice-success {
+  background: #ecfdf5 !important;
+  border-color: #6ee7b7 !important;
+}
+
+.ant-notification .ant-notification-notice-error {
+  background: #fff1f2 !important;
+  border-color: #fda4af !important;
+}
+
+.ant-notification .ant-notification-notice-warning {
+  background: #fffbeb !important;
+  border-color: #fcd34d !important;
+}
+
+.ant-notification .ant-notification-notice-info {
+  background: #eef2ff !important;
+  border-color: #a5b4fc !important;
+}
+
+.ant-notification .ant-notification-notice-message {
+  font-family: Nunito, Inter, system-ui, sans-serif !important;
+  font-weight: 800 !important;
+  color: #1e1b4b !important;
+  font-size: 15px !important;
+}
+
+.ant-notification .ant-notification-notice-description {
+  color: #475569 !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+}
+
+.Toastify__toast-container {
+  z-index: 9999 !important;
+}
+
+.Toastify__toast {
+  border-radius: 16px !important;
+  border: 2px solid #e6e6ed !important;
+  background: #ffffff !important;
+  color: #1e1b4b !important;
+  color-scheme: light;
+  font-family: Nunito, Inter, system-ui, sans-serif !important;
+  font-weight: 700 !important;
+  font-size: 13.5px !important;
+  min-height: 48px !important;
+  padding: 10px 14px !important;
+  box-shadow: 0 4px 0 rgba(30, 27, 75, 0.08), 0 12px 28px rgba(30, 27, 75, 0.14) !important;
+}
+
+.Toastify__toast--success {
+  background: #ecfdf5 !important;
+  border-color: #6ee7b7 !important;
+  color: #065f46 !important;
+  box-shadow: 0 4px 0 #a7f3d0, 0 12px 24px rgba(16, 185, 129, 0.16) !important;
+}
+
+.Toastify__toast--error {
+  background: #fff1f2 !important;
+  border-color: #fda4af !important;
+  color: #9f1239 !important;
+  box-shadow: 0 4px 0 #fecdd3, 0 12px 24px rgba(244, 63, 94, 0.16) !important;
+}
+
+.Toastify__toast--warning {
+  background: #fffbeb !important;
+  border-color: #fcd34d !important;
+  color: #92400e !important;
+  box-shadow: 0 4px 0 #fde68a, 0 12px 24px rgba(245, 158, 11, 0.16) !important;
+}
+
+.Toastify__toast--info {
+  background: #eef2ff !important;
+  border-color: #a5b4fc !important;
+  color: #312e81 !important;
+  box-shadow: 0 4px 0 #c7d2fe, 0 12px 24px rgba(99, 102, 241, 0.16) !important;
+}
+
+.Toastify__close-button {
+  color: #64748b !important;
+  opacity: 0.75 !important;
+}

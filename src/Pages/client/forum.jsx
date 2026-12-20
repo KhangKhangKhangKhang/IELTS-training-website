@@ -990,7 +990,7 @@ function CreateThreadModal({ open, onCancel, onCreated, currentUserId }) {
       footer={null}
       width={560}
       centered
-      destroyOnClose
+      destroyOnHidden
       title={
         <div className="flex items-center gap-2.5 py-1">
           <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#6366f1] to-[#4338ca] flex items-center justify-center text-white text-lg">
