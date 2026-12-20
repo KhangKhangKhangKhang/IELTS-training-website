@@ -2,14 +2,14 @@ import React, { useState, useEffect, useMemo, useContext, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/authContext";
 import { getStudyPlanAPI, getDailyCompletionAPI, completeTaskAPI, calculateStudyPlanAPI } from "@/services/apiStudyPlanner";
-import { Target, CheckCircle, BookOpen, Headphones, PenTool, Mic, Clock, Calendar, TrendingUp, AlertTriangle, Sparkles, Flame } from "lucide-react";
-import { Progress, message } from "antd";
-import { getStudyDateKey, isStudyTaskCompleted, needsStudyPlan, STUDY_ASSESSMENT_ROUTE } from "@/lib/studyPlannerState";
+import { CheckCircle, AlertTriangle, Sparkles, Flame } from "lucide-react";
+import { message } from "antd";
+import { buildStudyTaskRoute, getStudyDateKey, getStudyTaskStatus, isStudyTaskCompleted, needsStudyPlan, STUDY_ASSESSMENT_ROUTE } from "@/lib/studyPlannerState";
 import { getAPITest } from "@/services/apiTest";
 import { StartTestAPI } from "@/services/apiDoTest";
 import { examAttemptPath } from "@/lib/examAttempt";
 import { ACCURACY_BY_ASSESSED_COUNT, pickStarterTestsBySkill } from "@/lib/onboardingState";
-import { motion } from "framer-motion";
+import { motion as Motion } from "framer-motion";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // === Skill meta (icon emoji + color) — đồng bộ homePage ===
@@ -31,73 +31,157 @@ const STAGE_META = {
   EXAM_PREP: { label: "Luyện thi", icon: "🏆", color: "from-[#fb7185] to-[#e11d48]" },
 };
 
-// === Route by task.type (FE defensive — không tin BE route vì BE /doTest cần state) ===
-const TASK_ROUTE_BY_TYPE = {
-  GRAMMAR: "/grammar",
-  VOCABULARY: "/vocabulary",
-  READING: "/test",
-  LISTENING: "/test",
-  WRITING: "/test",
-  SPEAKING: "/test",
+// === Part / QuestionType label helpers ===
+const PART_STATUS_STYLE = {
+  strong: {
+    pill: "bg-[#d1fae5] text-[#047857] border-[#6ee7b7]",
+    label: "Mạnh",
+  },
+  medium: {
+    pill: "bg-[#fef3c7] text-[#b45309] border-[#fcd34d]",
+    label: "Trung bình",
+  },
+  weak: {
+    pill: "bg-[#fee2e2] text-[#b91c1c] border-[#fca5a5]",
+    label: "Cần cải thiện",
+  },
+  insufficient: {
+    pill: "bg-[#f1f1f6] text-[#64748b] border-[#e2e8f0]",
+    label: "Chưa đủ DL",
+  },
 };
 
+const DIFFICULTY_LABELS = {
+  easy: "Cơ bản",
+  medium: "Vừa sức",
+  hard: "Nâng cao",
+};
+
+const PACING_STYLE = {
+  recovery: {
+    pill: "bg-amber-400/25 border-amber-200/60 text-white",
+    banner: "bg-[#fffbeb] border-[#fcd34d] text-[#92400e]",
+    icon: "🌱",
+  },
+  steady: {
+    pill: "bg-white/20 border-white/35 text-white",
+    banner: "bg-[#eef2ff] border-[#a5b4fc] text-[#3730a3]",
+    icon: "⚡",
+  },
+  accelerated: {
+    pill: "bg-emerald-400/25 border-emerald-200/60 text-white",
+    banner: "bg-[#ecfdf5] border-[#6ee7b7] text-[#065f46]",
+    icon: "🚀",
+  },
+};
+
+const formatQuestionTypeLabel = (qt) =>
+  String(qt || "")
+    .replace(/_/g, " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+
 // === Reusable lesson row (MagicPath) ===
-function TaskRow({ task, onClick, onToggle, completed, toggling }) {
+function TaskRow({ task, onClick, onToggle, statusInfo, toggling }) {
+  const { completed, needsImprovement, accuracy } = statusInfo || {
+    completed: false,
+    needsImprovement: false,
+    accuracy: null,
+  };
   const meta = SKILL_META[task.type] || { icon: "📚", label: task.type || "Khác", color: "bg-[#6366f1]" };
   const badge = completed
     ? { label: "✓ Hoàn thành", tone: "bg-[#d1fae5] text-[#047857]" }
-    : { label: "Chưa làm", tone: "bg-[#f1f1f6] text-[#64748b]" };
+    : needsImprovement
+      ? {
+          label: `⚠ Chưa đạt${accuracy != null ? ` (${accuracy}%)` : ""}`,
+          tone: "bg-[#fef3c7] text-[#b45309] border border-[#fcd34d]",
+        }
+      : { label: "Chưa làm", tone: "bg-[#f1f1f6] text-[#64748b]" };
+  const diffLabel = task.difficulty ? (DIFFICULTY_LABELS[task.difficulty] || task.difficulty) : null;
   return (
     <div
+      role="button"
+      tabIndex={0}
       onClick={() => onClick(task)}
-      className={`flex items-center gap-3 bg-white p-3 rounded-2xl border-2 transition-all cursor-pointer ${
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onClick(task);
+        }
+      }}
+      className={`flex items-start sm:items-center gap-3 bg-white p-3.5 rounded-2xl border-2 transition-all cursor-pointer ${
         completed
           ? "border-[#d1fae5] bg-[#f0fdf4]"
-          : "border-[#e6e6ed] hover:border-[#6366f1]/40 hover:shadow-[0_3px_0_#e6e6ed]"
+          : needsImprovement
+            ? "border-[#fcd34d] bg-[#fffbeb]/70 hover:border-[#f59e0b] hover:shadow-[0_3px_0_#fde68a]"
+            : "border-[#e6e6ed] hover:border-[#6366f1]/40 hover:shadow-[0_3px_0_#e6e6ed]"
       }`}
     >
       <button
+        type="button"
+        title={completed ? "Đánh dấu chưa hoàn thành" : "Đánh dấu hoàn thành"}
         onClick={(e) => { e.stopPropagation(); onToggle(task.id); }}
         disabled={toggling}
         className={`w-12 h-12 rounded-2xl flex items-center justify-center text-xl flex-none shadow-[0_3px_0_rgba(0,0,0,0.15)] transition-all ${
-          completed ? "bg-[#10b981] shadow-[0_3px_0_#047857]" : `${meta.color}`
+          completed
+            ? "bg-[#10b981] shadow-[0_3px_0_#047857]"
+            : needsImprovement
+              ? "bg-[#f59e0b] shadow-[0_3px_0_#b45309] text-white"
+              : `${meta.color}`
         }`}
       >
         {completed ? <CheckCircle className="w-6 h-6 text-white" /> : meta.icon}
       </button>
       <div className="flex-1 min-w-0">
-        <div className={`font-extrabold text-sm truncate ${completed ? "text-[#64748b] line-through" : "text-[#1e1b4b]"}`}>
+        <div className={`font-extrabold text-sm ${completed ? "text-[#64748b] line-through" : "text-[#1e1b4b]"}`}>
           {task.name || "Bài tập"}
         </div>
-        {task.description && (
-          <div className="text-xs text-[#64748b] truncate">
+        {needsImprovement ? (
+          <div className="text-xs font-semibold text-[#b45309] line-clamp-2 mt-0.5">
+            Bạn đã làm nhưng chưa đạt yêu cầu (≥ 60%) — hãy làm lại để hoàn thành mục tiêu hôm nay
+          </div>
+        ) : task.description ? (
+          <div className="text-xs text-[#64748b] line-clamp-2 mt-0.5 leading-relaxed">
             {task.description}
           </div>
+        ) : null}
+        {!completed && task.reason && (
+          <div className="inline-flex items-center gap-1 mt-1.5 px-2.5 py-0.5 rounded-lg bg-[#eef2ff] text-[#4338ca] text-[11px] font-bold">
+            <span>💡</span>
+            <span>{task.reason}</span>
+          </div>
         )}
-        <div className="flex items-center gap-2 mt-0.5">
+        <div className="flex items-center gap-2 mt-1">
           {task.estimatedMinutes != null && (
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#64748b]">
               ⏱ {task.estimatedMinutes}p
             </span>
           )}
-          {task.difficulty && (
+          {diffLabel && (
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#64748b]">
-              · {task.difficulty}
+              · {diffLabel}
             </span>
           )}
         </div>
       </div>
-      <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wide ${badge.tone}`}>
-        {badge.label}
-      </span>
-      {!completed && (
-        <button
-          onClick={(e) => { e.stopPropagation(); onClick(task); }}
-          className="hidden sm:inline-flex px-3 py-1.5 rounded-xl bg-[#eef2ff] text-[#4338ca] font-extrabold text-[10px] uppercase tracking-wide hover:bg-[#e0e7ff] transition-all"
-        >
-          Làm ngay →
-        </button>
-      )}
+      <div className="flex flex-col sm:flex-row items-end sm:items-center gap-2 shrink-0">
+        <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wide ${badge.tone}`}>
+          {badge.label}
+        </span>
+        {!completed && (
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onClick(task); }}
+            className={`hidden sm:inline-flex px-3 py-1.5 rounded-xl font-extrabold text-[10px] uppercase tracking-wide transition-all ${
+              needsImprovement
+                ? "bg-[#f59e0b] text-white shadow-[0_2px_0_#b45309] hover:brightness-105"
+                : "bg-[#eef2ff] text-[#4338ca] hover:bg-[#e0e7ff]"
+            }`}
+          >
+            {needsImprovement ? "Làm lại →" : "Làm ngay →"}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -130,16 +214,20 @@ const EmptyState = ({ icon, title, subtitle }) => (
 );
 
 // === Day chip for weekly preview ===
-function DayChip({ day, tasksCount, completedCount, isToday, isPast }) {
+function DayChip({ day, tasksCount, completedCount, isToday, isPast, isSelected, onSelect }) {
   const pct = tasksCount ? Math.round((completedCount / tasksCount) * 100) : 0;
   return (
-    <div
-      className={`relative rounded-2xl border-2 p-2 flex flex-col items-center justify-center text-center transition-all ${
-        isToday
-          ? "border-[#6366f1] bg-[#eef2ff] shadow-[0_3px_0_#4338ca]"
-          : isPast && pct === 100
-          ? "border-[#10b981] bg-[#d1fae5]"
-          : "border-[#e6e6ed] bg-white"
+    <button
+      type="button"
+      onClick={onSelect}
+      className={`relative rounded-2xl border-2 p-2 flex flex-col items-center justify-center text-center transition-all cursor-pointer ${
+        isSelected
+          ? "border-[#6366f1] bg-[#eef2ff] shadow-[0_3px_0_#4338ca] ring-2 ring-[#6366f1]/30"
+          : isToday
+            ? "border-[#a5b4fc] bg-[#f5f3ff]"
+            : isPast && pct === 100
+              ? "border-[#10b981] bg-[#d1fae5]"
+              : "border-[#e6e6ed] bg-white hover:border-[#a5b4fc]"
       }`}
     >
       <div className="text-[9px] font-extrabold uppercase tracking-wider text-[#64748b]">
@@ -149,14 +237,14 @@ function DayChip({ day, tasksCount, completedCount, isToday, isPast }) {
         {day.dayNum}
       </div>
       <div className={`text-[10px] font-extrabold mt-0.5 ${
-        isToday ? "text-[#4338ca]" : pct === 100 ? "text-[#047857]" : "text-[#64748b]"
+        isSelected || isToday ? "text-[#4338ca]" : pct === 100 ? "text-[#047857]" : "text-[#64748b]"
       }`}>
-        {tasksCount > 0 ? `${completedCount}/${tasksCount}` : "—"}
+        {day.isRestDay ? "Nghỉ" : tasksCount > 0 ? `${completedCount}/${tasksCount}` : "—"}
       </div>
       {pct === 100 && tasksCount > 0 && (
         <div className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#10b981] text-white text-[10px] flex items-center justify-center">✓</div>
       )}
-    </div>
+    </button>
   );
 }
 
@@ -193,37 +281,81 @@ function usePlanContext() {
 
 function PlanHeroSection({ onEdit }) {
   const { plan, loading } = usePlanContext();
+  const { user } = useAuth();
   const navigate = useNavigate();
-  if (loading) return <Skeleton className="h-44 rounded-3xl" />;
+
+  const displayName = (user?.nameUser || user?.name || "").trim();
+  const shortName = displayName ? displayName.split(/\s+/).slice(-2).join(" ") : "";
+  const personalization = plan?.personalization;
+  const pacing = personalization?.pacing;
+  const pacingTheme = PACING_STYLE[pacing?.mode] || PACING_STYLE.steady;
+  const focusedSplits = [
+    personalization?.weeklySplit?.input?.isFocused ? personalization.weeklySplit.input : null,
+    personalization?.weeklySplit?.output?.isFocused ? personalization.weeklySplit.output : null,
+  ].filter(Boolean);
+
   return (
     <section className="relative overflow-hidden bg-gradient-to-br from-[#6366f1] via-[#a855f7] to-[#fb7185] rounded-3xl p-6 sm:p-7 text-white shadow-[0_4px_0_#4338ca]">
       <div className="absolute -top-12 -right-12 w-56 h-56 bg-white/10 rounded-full blur-3xl" />
       <div className="absolute -bottom-12 -left-12 w-48 h-48 bg-white/10 rounded-full blur-3xl" />
       <div className="relative flex flex-col md:flex-row md:items-center gap-5">
         <div className="flex-1 min-w-0">
-          <div className="text-[10px] font-bold uppercase tracking-wider opacity-90 mb-1">
-            🎯 Lộ trình cá nhân
+          <div className="flex flex-wrap items-center gap-2 mb-2">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider opacity-95">
+              🎯 Lộ trình cá nhân hóa
+            </span>
+            {!loading && pacing?.label && (
+              <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border ${pacingTheme.pill}`}>
+                <span>{pacingTheme.icon}</span>
+                <span>{pacing.label}</span>
+                {pacing.recentAdherencePercent != null && (
+                  <span className="opacity-90">({pacing.recentAdherencePercent}%)</span>
+                )}
+              </span>
+            )}
           </div>
           <h1 className="text-3xl sm:text-4xl font-black mb-2" style={{ fontFamily: "Nunito, sans-serif" }}>
-            Lộ trình học của bạn
+            {shortName ? `Lộ trình của ${shortName}` : "Lộ trình học của bạn"}
           </h1>
-          <p className="opacity-90 text-sm mb-4 max-w-md">
-            {plan?.stageTheme || "Cá nhân hóa theo mục tiêu và tiến độ của bạn"}
-            {plan?.daysUntilExam != null && (
-              <> · Còn <strong>{plan.daysUntilExam} ngày</strong> đến kỳ thi</>
-            )}
+          <p className="opacity-95 text-sm mb-3 max-w-xl leading-relaxed">
+            {personalization?.focusSummary || plan?.stageTheme || "Cá nhân hóa theo mục tiêu và tiến độ của bạn"}
           </p>
+
+          {!loading && plan?.currentBand != null && (
+            <div className="flex flex-wrap items-center gap-2 mb-4">
+              {plan?.targetBand != null && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/20 backdrop-blur text-xs font-extrabold border border-white/25">
+                  🎯 Band {Number(plan.currentBand).toFixed(1)} → {Number(plan.targetBand).toFixed(1)}
+                </span>
+              )}
+              {plan?.daysUntilExam != null && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/20 backdrop-blur text-xs font-extrabold border border-white/25">
+                  📅 Còn {plan.daysUntilExam} ngày
+                </span>
+              )}
+              {focusedSplits.map((sp) => (
+                <span
+                  key={sp.primarySkill}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-white/20 backdrop-blur text-xs font-extrabold border border-white/25"
+                >
+                  {SKILL_META[sp.primarySkill]?.icon} Ưu tiên {SKILL_META[sp.primarySkill]?.label} {sp.primaryDays} buổi/tuần
+                </span>
+              ))}
+            </div>
+          )}
+
           <div className="flex flex-wrap gap-2.5">
             <button
               onClick={() => navigate("/weakness")}
-              className="bg-white/15 backdrop-blur text-white px-4 py-2 rounded-2xl font-extrabold uppercase tracking-wide text-xs border-2 border-white/30 hover:bg-white/25 transition-all"
+              className="bg-white/15 backdrop-blur text-white px-4 py-2 rounded-2xl font-extrabold uppercase tracking-wide text-xs border-2 border-white/30 hover:bg-white/25 transition-all cursor-pointer"
             >
               Xem điểm yếu
             </button>
             {onEdit && (
               <button
                 onClick={onEdit}
-                className="bg-white text-[#4338ca] px-4 py-2 rounded-2xl font-extrabold uppercase tracking-wide text-xs shadow-[0_2px_0_rgba(0,0,0,0.25)] active:translate-y-[2px] transition-all"
+                disabled={loading}
+                className="bg-white text-[#4338ca] px-4 py-2 rounded-2xl font-extrabold uppercase tracking-wide text-xs shadow-[0_2px_0_rgba(0,0,0,0.25)] active:translate-y-[2px] transition-all disabled:opacity-70 cursor-pointer"
               >
                 ✏️ Tinh chỉnh lộ trình
               </button>
@@ -231,6 +363,35 @@ function PlanHeroSection({ onEdit }) {
           </div>
         </div>
         <div className="hidden md:block text-7xl lg:text-8xl flex-none">🧭</div>
+      </div>
+    </section>
+  );
+}
+
+function PacingBannerSection() {
+  const { plan, loading } = usePlanContext();
+  if (loading || !plan?.personalization?.pacing) return null;
+  const { pacing } = plan.personalization;
+  if (pacing.mode === "steady") return null;
+
+  const theme = PACING_STYLE[pacing.mode] || PACING_STYLE.steady;
+  return (
+    <section className={`rounded-3xl border-2 p-4 flex items-start gap-3 ${theme.banner}`}>
+      <div className="text-2xl flex-none">{theme.icon}</div>
+      <div className="flex-1 min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-black uppercase tracking-wider">
+            {pacing.label}
+          </span>
+          {pacing.recentAdherencePercent != null && (
+            <span className="text-[11px] font-bold opacity-80">
+              · 7 ngày qua hoàn thành {pacing.completedLast7Days} nhiệm vụ ({pacing.recentAdherencePercent}%)
+            </span>
+          )}
+        </div>
+        <p className="text-xs font-semibold mt-0.5 leading-relaxed opacity-95">
+          {pacing.advice}
+        </p>
       </div>
     </section>
   );
@@ -384,7 +545,7 @@ function ProgressBarSection({ dailyTasks, completionMap }) {
         </div>
       </div>
       <div className="h-3 bg-[#f1f1f6] rounded-full overflow-hidden">
-        <motion.div
+        <Motion.div
           className="h-full bg-gradient-to-r from-[#6366f1] to-[#a855f7] rounded-full"
           initial={{ width: 0 }}
           animate={{ width: `${progressPercent}%` }}
@@ -452,7 +613,7 @@ function StageCardSection() {
   );
 }
 
-function SkillsBreakdownSection({ dailyTasks }) {
+function SkillsBreakdownSection({ dailyTasks, completionMap }) {
   const tasksBySkill = {};
   dailyTasks.forEach((task) => {
     const skill = task.type || "OTHER";
@@ -475,9 +636,9 @@ function SkillsBreakdownSection({ dailyTasks }) {
           const meta = SKILL_META[key];
           const tasks = tasksBySkill[key] || [];
           const mins = tasks.reduce((sum, t) => sum + (t.estimatedMinutes || 0), 0);
-          const done = tasks.filter((t) => t.completed).length;
+          const done = tasks.filter((t) => isStudyTaskCompleted(t, completionMap)).length;
           return (
-            <motion.div
+            <Motion.div
               key={key}
               whileHover={{ y: -3 }}
               className="relative bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_3px_0_#e6e6ed] hover:border-[#6366f1]/40 hover:shadow-[0_5px_0_#e6e6ed] p-4 transition-all overflow-hidden"
@@ -505,7 +666,7 @@ function SkillsBreakdownSection({ dailyTasks }) {
                   </div>
                 )}
               </div>
-            </motion.div>
+            </Motion.div>
           );
         })}
       </div>
@@ -538,7 +699,6 @@ function DailyTasksSection({ dailyTasks, completionMap, onToggle, onClick, isRes
       </section>
     );
   }
-  const isTaskCompleted = (task) => isStudyTaskCompleted(task, completionMap);
   return (
     <section className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_3px_0_#e6e6ed] p-5">
       <div className="flex items-center justify-between mb-4">
@@ -559,7 +719,7 @@ function DailyTasksSection({ dailyTasks, completionMap, onToggle, onClick, isRes
           <TaskRow
             key={task.id}
             task={task}
-            completed={isTaskCompleted(task)}
+            statusInfo={getStudyTaskStatus(task, completionMap)}
             onClick={onClick}
             onToggle={onToggle}
             toggling={toggling}
@@ -570,27 +730,52 @@ function DailyTasksSection({ dailyTasks, completionMap, onToggle, onClick, isRes
   );
 }
 
-function WeeklyPreviewSection() {
-  const { plan, loading } = usePlanContext();
+function WeeklyPreviewSection({ onTaskClick }) {
+  const { plan, loading, completionMap } = usePlanContext();
   const today = getStudyDateKey();
-  const weekDays = (plan?.weeklyPlan || []).map((day) => {
-    const date = new Date(`${day.date}T00:00:00Z`);
-    return {
-      key: day.date,
-      weekday: day.dayName,
-      dayNum: date.getUTCDate(),
-      isToday: day.date === today,
-      isPast: day.date < today,
-      tasksCount: day.tasks.length,
-      completedCount: day.tasks.filter((task) => task.completed).length,
-    };
-  });
+  const [selectedDate, setSelectedDate] = useState(today);
+
+  const weekDays = useMemo(
+    () =>
+      (plan?.weeklyPlan || []).map((day) => {
+        const date = new Date(`${day.date}T00:00:00Z`);
+        const isToday = day.date === today;
+        const rawTasks = Array.isArray(day.tasks) ? day.tasks : [];
+        const tasks = isToday
+          ? rawTasks.map((task) => ({
+              ...task,
+              completed: isStudyTaskCompleted(task, completionMap),
+            }))
+          : rawTasks;
+        return {
+          key: day.date,
+          weekday: day.dayName,
+          dayNum: date.getUTCDate(),
+          monthNum: date.getUTCMonth() + 1,
+          isToday,
+          isPast: day.date < today,
+          isRestDay: Boolean(day.isRestDay),
+          tasks,
+          tasksCount: tasks.length,
+          completedCount: tasks.filter((task) => task.completed).length,
+        };
+      }),
+    [plan?.weeklyPlan, today, completionMap],
+  );
+
+  const activeDay =
+    weekDays.find((d) => d.key === selectedDate) ||
+    weekDays.find((d) => d.isToday) ||
+    weekDays[0] ||
+    null;
+
   if (loading) {
-    return <div className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_3px_0_#e6e6ed] p-5"><Skeleton className="h-20 w-full" /></div>;
+    return <div className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_3px_0_#e6e6ed] p-5"><Skeleton className="h-28 w-full" /></div>;
   }
+
   return (
     <section className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_3px_0_#e6e6ed] p-5">
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <div>
           <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#06b6d4]">
             📆 Tuần này
@@ -599,6 +784,9 @@ function WeeklyPreviewSection() {
             Kế hoạch 7 ngày
           </h2>
         </div>
+        <span className="text-[11px] font-bold text-[#64748b]">
+          Bấm vào từng ngày để xem trước lịch học & đề gợi ý
+        </span>
       </div>
       <div className="grid grid-cols-7 gap-2">
         {weekDays.map((day) => (
@@ -609,8 +797,260 @@ function WeeklyPreviewSection() {
             completedCount={day.completedCount}
             isToday={day.isToday}
             isPast={day.isPast}
+            isSelected={activeDay?.key === day.key}
+            onSelect={() => setSelectedDate(day.key)}
           />
         ))}
+      </div>
+
+      {activeDay && (
+        <div className="mt-4 pt-4 border-t-2 border-[#f1f1f6]">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-black text-[#1e1b4b]" style={{ fontFamily: "Nunito, sans-serif" }}>
+                {activeDay.weekday} · {String(activeDay.dayNum).padStart(2, "0")}/{String(activeDay.monthNum).padStart(2, "0")}
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide ${
+                  activeDay.isToday
+                    ? "bg-[#eef2ff] text-[#4338ca]"
+                    : activeDay.isRestDay
+                      ? "bg-[#fef3c7] text-[#b45309]"
+                      : activeDay.isPast
+                        ? "bg-[#f1f1f6] text-[#64748b]"
+                        : "bg-[#ecfeff] text-[#0e7490]"
+                }`}
+              >
+                {activeDay.isToday
+                  ? "Hôm nay"
+                  : activeDay.isRestDay
+                    ? "Ngày nghỉ"
+                    : activeDay.isPast
+                      ? "Đã qua"
+                      : "Xem trước"}
+              </span>
+            </div>
+            {!activeDay.isRestDay && (
+              <span className="text-xs font-extrabold text-[#64748b]">
+                {activeDay.tasks.reduce((s, t) => s + (t.estimatedMinutes || 0), 0)} phút · {activeDay.tasksCount} nhiệm vụ
+              </span>
+            )}
+          </div>
+
+          {activeDay.isRestDay ? (
+            <div className="rounded-2xl bg-[#fffbeb] border border-[#fde68a] p-3.5 text-xs font-semibold text-[#92400e]">
+              🌿 Chủ Nhật là ngày nghỉ để củng cố trí nhớ dài hạn. Nếu có hứng, bạn chỉ cần mở ôn nhẹ vài thẻ Flashcard là đủ!
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {activeDay.tasks.map((task) => {
+                const meta = SKILL_META[task.type] || { icon: "📚", label: task.type, color: "bg-[#6366f1]" };
+                return (
+                  <div
+                    key={task.id}
+                    className={`flex items-center gap-3 p-2.5 rounded-2xl border transition-all ${
+                      task.completed
+                        ? "border-[#d1fae5] bg-[#f0fdf4]"
+                        : "border-[#e6e6ed] bg-[#fafafc] hover:border-[#a5b4fc]"
+                    }`}
+                  >
+                    <div className={`w-9 h-9 rounded-xl ${task.completed ? "bg-[#10b981]" : meta.color} text-white flex items-center justify-center text-base flex-none`}>
+                      {task.completed ? "✓" : meta.icon}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className={`text-xs font-extrabold ${task.completed ? "text-[#64748b] line-through" : "text-[#1e1b4b]"}`}>
+                        {task.name}
+                      </div>
+                      <div className="text-[11px] text-[#64748b] line-clamp-1 mt-0.5">
+                        {task.description || task.reason}
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-extrabold text-[#64748b] shrink-0">
+                      {task.estimatedMinutes}p
+                    </span>
+                    {onTaskClick && !task.completed && (
+                      <button
+                        type="button"
+                        onClick={() => onTaskClick(task)}
+                        className="px-2.5 py-1 rounded-xl bg-white border border-[#c7d2fe] text-[#4338ca] text-[10px] font-extrabold hover:bg-[#eef2ff] cursor-pointer shrink-0"
+                      >
+                        Mở →
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function PersonalizationInsightsSection() {
+  const { plan, loading } = usePlanContext();
+  const navigate = useNavigate();
+  if (loading || !plan?.personalization) return null;
+
+  const { criterionWeaknesses, sm2Queue, weeklySplit } = plan.personalization;
+  const writingCriteria = criterionWeaknesses?.WRITING?.criteria || [];
+  const speakingCriteria = criterionWeaknesses?.SPEAKING?.criteria || [];
+  const writingWeakKey = criterionWeaknesses?.WRITING?.weakest?.key;
+  const speakingWeakKey = criterionWeaknesses?.SPEAKING?.weakest?.key;
+
+  const renderCriterionBlock = (title, icon, criteria, weakestKey, skillSlug) => (
+    <div className="rounded-2xl border-2 border-[#f1f1f6] bg-[#fafafc] p-3.5">
+      <div className="flex items-center justify-between gap-2 mb-2.5">
+        <span className="text-xs font-black text-[#1e1b4b]">
+          {icon} {title}
+        </span>
+        {criteria.length === 0 && (
+          <button
+            type="button"
+            onClick={() => navigate(`/test?skill=${skillSlug}`)}
+            className="text-[10px] font-extrabold text-[#4338ca] hover:underline cursor-pointer"
+          >
+            Làm 1 bài →
+          </button>
+        )}
+      </div>
+      {criteria.length === 0 ? (
+        <p className="text-[11px] text-[#64748b]">
+          Chưa có bài {title.toLowerCase()} được chấm 4 tiêu chí.
+        </p>
+      ) : (
+        <div className="space-y-2">
+          {criteria.map((c) => {
+            const isWeakest = c.key === weakestKey;
+            const pct = Math.min(100, Math.round((c.avgScore / 9) * 100));
+            return (
+              <div key={c.key}>
+                <div className="flex items-center justify-between text-[11px] mb-0.5">
+                  <span className={`font-bold ${isWeakest ? "text-[#be123c]" : "text-[#1e1b4b]"}`}>
+                    {c.label} {isWeakest && <span className="text-[10px] font-extrabold text-[#be123c]">· Chú ý</span>}
+                  </span>
+                  <span className={`font-black ${isWeakest ? "text-[#be123c]" : "text-[#4338ca]"}`}>
+                    {c.avgScore.toFixed(1)}
+                  </span>
+                </div>
+                <div className="h-1.5 bg-[#e6e6ed] rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${isWeakest ? "bg-[#fb7185]" : "bg-[#6366f1]"}`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_3px_0_#e6e6ed] p-5">
+        <div className="mb-3">
+          <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#fb7185]">
+            🎯 Chẩn đoán 4 tiêu chí chấm điểm
+          </div>
+          <h2 className="text-lg font-black text-[#1e1b4b]" style={{ fontFamily: "Nunito, sans-serif" }}>
+            Điểm mạnh / yếu khi Viết & Nói
+          </h2>
+        </div>
+        <div className="space-y-3">
+          {renderCriterionBlock("Kỹ năng Viết", "✍️", writingCriteria, writingWeakKey, "writing")}
+          {renderCriterionBlock("Kỹ năng Nói", "🎤", speakingCriteria, speakingWeakKey, "speaking")}
+        </div>
+      </div>
+
+      <div className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_3px_0_#e6e6ed] p-5 flex flex-col justify-between gap-4">
+        <div>
+          <div className="mb-3">
+            <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#8b5cf6]">
+              🧠 Lịch ôn tập & Tỷ trọng tuần
+            </div>
+            <h2 className="text-lg font-black text-[#1e1b4b]" style={{ fontFamily: "Nunito, sans-serif" }}>
+              Hàng đợi đến hạn hôm nay
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 mb-4">
+            <button
+              type="button"
+              onClick={() => navigate("/vocab-daily")}
+              className="text-left rounded-2xl border-2 border-[#ddd6fe] bg-[#f5f3ff] hover:border-[#8b5cf6] p-3 transition-all cursor-pointer"
+            >
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#6d28d9]">
+                📚 Từ vựng đến hạn
+              </div>
+              <div className="text-2xl font-black text-[#1e1b4b] mt-0.5" style={{ fontFamily: "Nunito, sans-serif" }}>
+                {sm2Queue?.dueVocabCount ?? 0}
+              </div>
+              <div className="text-[11px] font-semibold text-[#64748b] mt-0.5">
+                {sm2Queue?.strugglingVocabCount > 0
+                  ? `${sm2Queue.strugglingVocabCount} từ hay quên`
+                  : sm2Queue?.dueVocabCount > 0
+                    ? "Ôn ngay hôm nay →"
+                    : "Học từ mới →"}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate("/grammar-practice")}
+              className="text-left rounded-2xl border-2 border-[#fde68a] bg-[#fffbeb] hover:border-[#f59e0b] p-3 transition-all cursor-pointer"
+            >
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#b45309]">
+                📝 Ngữ pháp đến hạn
+              </div>
+              <div className="text-2xl font-black text-[#1e1b4b] mt-0.5" style={{ fontFamily: "Nunito, sans-serif" }}>
+                {sm2Queue?.dueGrammarCount ?? 0}
+              </div>
+              <div className="text-[11px] font-semibold text-[#64748b] mt-0.5">
+                {sm2Queue?.dueGrammarCount > 0 ? "Ôn bài tập ngay →" : "Luyện chủ điểm mới →"}
+              </div>
+            </button>
+          </div>
+
+          {weeklySplit && (
+            <div className="rounded-2xl border-2 border-[#f1f1f6] bg-[#fafafc] p-3.5 space-y-2.5">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#64748b]">
+                Phân bổ 6 ngày học / tuần
+              </div>
+              {[
+                { label: "Đọc / Nghe", split: weeklySplit.input },
+                { label: "Viết / Nói", split: weeklySplit.output },
+              ].map(({ label, split }) => (
+                <div key={label} className="text-xs">
+                  <div className="flex items-center justify-between font-bold text-[#1e1b4b] mb-1">
+                    <span>
+                      {SKILL_META[split.primarySkill]?.icon} {SKILL_META[split.primarySkill]?.label}{" "}
+                      <strong>{split.primaryDays} buổi</strong> · {SKILL_META[split.secondarySkill]?.icon}{" "}
+                      {SKILL_META[split.secondarySkill]?.label} <strong>{split.secondaryDays} buổi</strong>
+                    </span>
+                    {split.isFocused && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#fee2e2] text-[#b91c1c] text-[10px] font-extrabold">
+                        Ưu tiên kéo điểm
+                      </span>
+                    )}
+                  </div>
+                  <div className="h-2 bg-[#e6e6ed] rounded-full overflow-hidden flex">
+                    <div
+                      className={SKILL_META[split.primarySkill]?.color || "bg-[#6366f1]"}
+                      style={{ width: `${(split.primaryDays / 6) * 100}%` }}
+                    />
+                    <div
+                      className={`${SKILL_META[split.secondarySkill]?.color || "bg-[#a855f7]"} opacity-50`}
+                      style={{ width: `${(split.secondaryDays / 6) * 100}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );
@@ -667,10 +1107,133 @@ function StrandBalanceSection() {
   );
 }
 
+function PartPerformanceSection() {
+  const { plan, loading } = usePlanContext();
+  const navigate = useNavigate();
+  if (loading || !plan?.partPerformance) return null;
+
+  const partPerformance = plan.partPerformance;
+  const weakQuestionTypes = Array.isArray(plan.weakQuestionTypes)
+    ? plan.weakQuestionTypes
+    : [];
+
+  return (
+    <section className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_3px_0_#e6e6ed] p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div>
+          <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#6366f1]">
+            📊 Chẩn đoán chi tiết từng phần
+          </div>
+          <h2 className="text-xl font-black text-[#1e1b4b]" style={{ fontFamily: "Nunito, sans-serif" }}>
+            Tiến độ mạnh / yếu theo Part & Dạng đề
+          </h2>
+        </div>
+        <span className="text-[11px] font-bold text-[#64748b]">
+          Bấm vào Part hoặc dạng yếu để lọc đề luyện ngay
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {SKILL_KEYS.map((skillKey) => {
+          const meta = SKILL_META[skillKey];
+          const parts = Array.isArray(partPerformance[skillKey])
+            ? partPerformance[skillKey]
+            : [];
+          return (
+            <div
+              key={skillKey}
+              className="rounded-2xl border-2 border-[#f1f1f6] bg-[#fafafc] p-3.5"
+            >
+              <div className="flex items-center gap-2 mb-2.5">
+                <span className={`w-7 h-7 rounded-xl ${meta.color} text-white flex items-center justify-center text-sm`}>
+                  {meta.icon}
+                </span>
+                <span className="font-extrabold text-sm text-[#1e1b4b]">
+                  {meta.label} ({skillKey})
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {parts.map((part) => {
+                  const st = PART_STATUS_STYLE[part.status] || PART_STATUS_STYLE.insufficient;
+                  const metric =
+                    part.status === "insufficient"
+                      ? "Chưa đủ DL"
+                      : part.accuracy != null
+                        ? `${part.accuracy}% đúng`
+                        : part.avgBand != null
+                          ? `Band ${part.avgBand.toFixed(1)}`
+                          : "—";
+                  const params = new URLSearchParams({
+                    skill: skillKey.toLowerCase(),
+                  });
+                  if (skillKey === "WRITING" || skillKey === "SPEAKING") {
+                    params.set("questionType", part.key);
+                    params.set("focusPart", String(part.partNumber));
+                  }
+                  return (
+                    <button
+                      key={`${skillKey}-${part.partNumber}`}
+                      type="button"
+                      onClick={() => navigate(`/test?${params.toString()}`)}
+                      className={`text-left p-2.5 rounded-xl border transition-all hover:brightness-95 cursor-pointer ${st.pill}`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-extrabold text-xs">{part.label}</span>
+                        <span className="text-[10px] font-bold opacity-80">{st.label}</span>
+                      </div>
+                      <div className="text-[11px] font-bold mt-1">
+                        {metric}
+                        {part.totalAttempts > 0 && (
+                          <span className="font-normal opacity-75">
+                            {" "}· {part.totalAttempts} {skillKey === "READING" || skillKey === "LISTENING" ? "câu" : "bài"}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {weakQuestionTypes.length > 0 && (
+        <div className="mt-4 pt-3.5 border-t border-[#f1f1f6]">
+          <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#b91c1c] mb-2">
+            ⚠️ Dạng câu hỏi cần ưu tiên (Reading / Listening)
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {weakQuestionTypes.map((qt) => (
+              <button
+                key={`${qt.skill}-${qt.questionType}`}
+                type="button"
+                onClick={() =>
+                  navigate(
+                    `/test?skill=${qt.skill.toLowerCase()}&questionType=${encodeURIComponent(qt.questionType)}`
+                  )
+                }
+                className="px-3 py-1.5 rounded-xl bg-[#fff1f2] border border-[#fda4af] text-[#be123c] text-xs font-extrabold hover:bg-[#ffe4e6] transition-all cursor-pointer"
+              >
+                {SKILL_META[qt.skill]?.icon} {formatQuestionTypeLabel(qt.questionType)} · {qt.accuracy}% ({qt.totalAttempts} câu) →
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function AIRecommendationsSection() {
   const { plan, loading } = usePlanContext();
   if (loading) return null;
-  if (!Array.isArray(plan?.recommendations) || plan.recommendations.length === 0) return null;
+  const items = Array.isArray(plan?.recommendations) && plan.recommendations.length > 0
+    ? plan.recommendations
+    : plan?.recommendation?.message
+      ? [plan.recommendation.message]
+      : [];
+  if (items.length === 0) return null;
   return (
     <section className="relative overflow-hidden bg-gradient-to-br from-[#eef2ff] to-[#f3e8ff] border-2 border-[#a5b4fc] rounded-3xl p-5">
       <div className="absolute -top-8 -right-8 w-32 h-32 bg-[#6366f1] rounded-full opacity-20 blur-2xl" />
@@ -681,7 +1244,7 @@ function AIRecommendationsSection() {
           </div>
           <div>
             <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#4338ca]">
-              💡 AI đề xuất
+              💡 Đề xuất cá nhân hóa
             </div>
             <h2 className="text-lg font-black text-[#1e1b4b]" style={{ fontFamily: "Nunito, sans-serif" }}>
               Gợi ý cho bạn
@@ -689,10 +1252,10 @@ function AIRecommendationsSection() {
           </div>
         </div>
         <ul className="space-y-2">
-          {plan.recommendations.slice(0, 3).map((rec, idx) => (
+          {items.slice(0, 4).map((rec, idx) => (
             <li
               key={idx}
-              className="bg-white/70 backdrop-blur rounded-2xl p-3 border-2 border-white text-sm text-[#1e1b4b] flex items-start gap-2"
+              className="bg-white/80 backdrop-blur rounded-2xl p-3 border-2 border-white text-sm text-[#1e1b4b] flex items-start gap-2"
             >
               <span className="text-base flex-none">💡</span>
               <span className="flex-1">{typeof rec === "string" ? rec : rec.message || rec.text || JSON.stringify(rec)}</span>
@@ -742,7 +1305,7 @@ function TopicPracticeCTA() {
 // === CTA: user needs to take a placement test first ===
 // Shown when currentBand is null. After the user completes any test, BE
 // computes avgBand from userTestResult → plan can be generated.
-function PlacementTestCTA({ idUser }) {
+function PlacementTestCTA() {
   const navigate = useNavigate();
   return (
     <section className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_3px_0_#e6e6ed] p-6 sm:p-7 text-center">
@@ -1068,13 +1631,21 @@ const StudyPlanner = () => {
   const [completionError, setCompletionError] = useState(null);
   const toggleInFlight = useRef(false);
 
+  // dailyTasks cần cho StatsRowSection + ProgressBarSection + SkillsBreakdown + DailyTasksSection.
+  // Tách riêng 1 hook load full plan (KHÔNG cache qua parent state — mỗi sub-component đã tự cache).
+  // Nhưng để tránh 8 hook gọi song song, parent load 1 lần + share qua props.
+  const { plan: parentPlan, loading: parentLoading, reload: reloadPlan } = useStudyPlan(idUser);
+  const dailyTasks = useMemo(() => parentPlan?.dailyTasks ?? [], [parentPlan?.dailyTasks]);
+
   // Fetch daily completion (không cache, ~50ms). Share xuống các section.
   const refetchCompletion = async () => {
     if (!idUser) return;
     try {
       const completion = await getDailyCompletionAPI(idUser);
       if (completion?.tasks) setCompletionMap(completion.tasks);
-    } catch {}
+    } catch {
+      // Non-fatal: keep previous completionMap
+    }
   };
   useEffect(() => {
     refetchCompletion();
@@ -1082,7 +1653,7 @@ const StudyPlanner = () => {
   }, [idUser]);
 
   // Listen for test-submitted → refetch completion AND plan (currentBand may
-// become available after the first test, unlocking PlanCreateForm).
+  // become available after the first test, unlocking PlanCreateForm).
   useEffect(() => {
     const onTestSubmitted = () => {
       refetchCompletion();
@@ -1092,12 +1663,6 @@ const StudyPlanner = () => {
     return () => window.removeEventListener("test-submitted", onTestSubmitted);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idUser]);
-
-  // dailyTasks cần cho StatsRowSection + ProgressBarSection + SkillsBreakdown + DailyTasksSection.
-  // Tách riêng 1 hook load full plan (KHÔNG cache qua parent state — mỗi sub-component đã tự cache).
-  // Nhưng để tránh 8 hook gọi song song, parent load 1 lần + share qua props.
-  const { plan: parentPlan, loading: parentLoading, reload: reloadPlan } = useStudyPlan(idUser);
-  const dailyTasks = useMemo(() => parentPlan?.dailyTasks ?? [], [parentPlan?.dailyTasks]);
 
   const isRestDay = parentPlan?.weeklyPlan?.some(
     (day) => day.isRestDay && day.date === getStudyDateKey(),
@@ -1129,9 +1694,33 @@ const StudyPlanner = () => {
   };
 
   const handleTaskClick = (task) => {
-    const route = TASK_ROUTE_BY_TYPE[task.type] || task.route;
+    const route = buildStudyTaskRoute(task);
     if (!route) return;
-    navigate(route);
+    const navState = {
+      plannerTaskType: task.type,
+      plannerTaskId: task.id,
+      idTopic: task.routeParams?.idTopic || null,
+      idTestResult: task.routeParams?.idTestResult || null,
+      fromPlanner: true,
+    };
+    if (typeof sessionStorage !== "undefined") {
+      try {
+        if (route.startsWith("/vocab-daily/topic/")) {
+          sessionStorage.setItem(
+            "planner_active_topic_task",
+            JSON.stringify({ ...navState, dateKey: getStudyDateKey() }),
+          );
+        } else if (route.startsWith("/test/review/")) {
+          sessionStorage.setItem(
+            "planner_active_review_task",
+            JSON.stringify({ ...navState, dateKey: getStudyDateKey() }),
+          );
+        }
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+    navigate(route, { state: navState });
   };
 
   return (
@@ -1192,12 +1781,11 @@ const StudyPlanner = () => {
             </>
           ) : parentPlan?.currentBand != null && !needsStudyPlan(parentPlan) ? (
             <>
+              <PacingBannerSection />
               <StatsRowSection dailyTasks={dailyTasks} completionMap={completionMap} />
               <ProgressBarSection dailyTasks={dailyTasks} completionMap={completionMap} />
-              <StageCardSection />
-              <SkillsBreakdownSection dailyTasks={dailyTasks} />
 
-              {completionError && <p role="alert">{completionError}</p>}
+              {completionError && <p role="alert" className="text-xs font-bold text-red-600">{completionError}</p>}
               <DailyTasksSection
                 dailyTasks={dailyTasks}
                 completionMap={completionMap}
@@ -1207,14 +1795,18 @@ const StudyPlanner = () => {
                 toggling={toggling}
               />
 
-              <WeeklyPreviewSection />
+              <WeeklyPreviewSection onTaskClick={handleTaskClick} />
+              <PersonalizationInsightsSection />
+              <StageCardSection />
+              <SkillsBreakdownSection dailyTasks={dailyTasks} completionMap={completionMap} />
+              <PartPerformanceSection />
               <StrandBalanceSection />
               <AIRecommendationsSection />
               <TopicPracticeCTA />
             </>
           ) : null}
 
-          {/* Bottom tip — static */}
+          {/* Bottom tip — dynamic from personalization profile */}
           <section className="bg-[#eef2ff] border-2 border-[#a5b4fc] rounded-3xl p-4 flex gap-3">
             <div className="text-2xl flex-none">🦉</div>
             <div>
@@ -1222,7 +1814,8 @@ const StudyPlanner = () => {
                 Mẹo từ Owl
               </div>
               <div className="text-xs text-[#1e1b4b] leading-relaxed font-bold">
-                Hoàn thành task đầu tiên trong ngày để tạo đà. 25 phút tập trung hiệu quả hơn 2 giờ mơ màng.
+                {parentPlan?.personalization?.owlTip ||
+                  "Hoàn thành task đầu tiên trong ngày để tạo đà. 25 phút tập trung hiệu quả hơn 2 giờ mơ màng."}
               </div>
             </div>
           </section>
@@ -1235,7 +1828,7 @@ const StudyPlanner = () => {
           className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
           onClick={() => setShowCelebration(false)}
         >
-          <motion.div
+          <Motion.div
             initial={{ scale: 0.8, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             className="bg-white rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl"
@@ -1259,7 +1852,7 @@ const StudyPlanner = () => {
             >
               <Flame className="w-4 h-4" /> Tiếp tục phát huy
             </button>
-          </motion.div>
+          </Motion.div>
         </div>
       )}
     </div>

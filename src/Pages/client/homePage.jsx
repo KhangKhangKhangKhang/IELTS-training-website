@@ -1,8 +1,10 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Modal, message } from "antd";
-import { motion } from "framer-motion";
+import { message } from "antd";
+import { motion as Motion } from "framer-motion";
 import { Skeleton } from "@/components/ui/skeleton";
+import AppModal from "@/components/shared/AppModal";
+import { buildStudyTaskRoute, getStudyDateKey, getStudyTaskStatus } from "@/lib/studyPlannerState";
 import {
   getRecomendedTestsAPI,
   getSkillOverviewAPI,
@@ -12,8 +14,9 @@ import {
 import { getGrammarDashboardAPI } from "@/services/apiGrammar";
 import { getStreakAPI, userProfileAPI } from "@/services/apiUser";
 import { getStudyPlanAPI, getDailyCompletionAPI } from "@/services/apiStudyPlanner";
-import { examAttemptPath } from "@/lib/examAttempt";
+import { examAttemptPath, examDurationMinutes } from "@/lib/examAttempt";
 import { StartTestAPI } from "@/services/apiDoTest";
+import { getStudentTicketsAPI } from "@/services/apiTeacherReview";
 import { useAuth } from "@/context/authContext";
 import {
   shouldAutoLaunchOnboarding,
@@ -23,16 +26,27 @@ import AssessmentProgressBanner from "@/components/onboarding/AssessmentProgress
 import HomeSpotlightTour from "@/components/onboarding/HomeSpotlightTour";
 
 // --- LessonRow (MagicPath style) ---
-function LessonRow({ icon, title, sub, status, badge }) {
+function LessonRow({ icon, title, sub, status, badge, onClick }) {
   const colors = {
     done: "bg-[#10b981] shadow-[0_3px_0_#047857]",
+    warning: "bg-[#f59e0b] shadow-[0_3px_0_#b45309] ring-4 ring-[#f59e0b]/20",
     current: "bg-[#6366f1] shadow-[0_3px_0_#4338ca] ring-4 ring-[#6366f1]/20",
     locked: "bg-[#cbd5e1] shadow-[0_3px_0_#94a3b8]",
   };
   return (
-    <div className="flex items-center gap-3 bg-white p-3 rounded-2xl border-2 border-[#e6e6ed] shadow-[0_2px_0_#e6e6ed] hover:border-[#6366f1] cursor-pointer transition-colors">
+    <button
+      type="button"
+      onClick={onClick}
+      className={`w-full text-left flex items-center gap-3 bg-white p-3 rounded-2xl border-2 shadow-[0_2px_0_#e6e6ed] cursor-pointer transition-all active:translate-y-[1px] ${
+        status === "warning"
+          ? "border-[#fcd34d] bg-[#fffbeb]/60 hover:border-[#f59e0b]"
+          : status === "done"
+            ? "border-[#bbf7d0] bg-[#f0fdf4]/50 hover:border-[#10b981]"
+            : "border-[#e6e6ed] hover:border-[#6366f1]"
+      }`}
+    >
       <div
-        className={`${colors[status]} w-12 h-12 rounded-2xl flex items-center justify-center text-xl flex-none`}
+        className={`${colors[status] || colors.current} w-12 h-12 rounded-2xl flex items-center justify-center text-xl flex-none text-white`}
       >
         {status === "locked" ? "🔒" : icon}
       </div>
@@ -40,31 +54,39 @@ function LessonRow({ icon, title, sub, status, badge }) {
         <div className="font-extrabold text-[#1e1b4b] text-sm truncate">
           {title}
         </div>
-        <div className="text-xs text-[#64748b] truncate">{sub}</div>
+        <div className={`text-xs truncate ${status === "warning" ? "text-[#b45309] font-semibold" : "text-[#64748b]"}`}>
+          {sub}
+        </div>
       </div>
       {badge && (
         <span
-          className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wide ${
+          className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wide shrink-0 ${
             status === "done"
               ? "bg-[#d1fae5] text-[#047857]"
-              : status === "current"
-                ? "bg-[#eef2ff] text-[#4338ca]"
-                : "bg-[#f1f1f6] text-[#64748b]"
+              : status === "warning"
+                ? "bg-[#fef3c7] text-[#b45309] border border-[#fcd34d]"
+                : status === "current"
+                  ? "bg-[#eef2ff] text-[#4338ca]"
+                  : "bg-[#f1f1f6] text-[#64748b]"
           }`}
         >
           {badge}
         </span>
       )}
-      <span className="text-[#64748b] text-lg">→</span>
-    </div>
+      <span className="text-[#64748b] text-lg shrink-0">→</span>
+    </button>
   );
 }
 
 // --- SkillCard (MagicPath style, lessons dropped per plan) ---
-function SkillCard({ icon, name, band, target, color, accent }) {
+function SkillCard({ icon, name, band, target, color, accent, onClick }) {
+  const denom = target && target > 0 ? target : 9;
+  const pct = band != null ? Math.min(100, (band / denom) * 100) : 0;
+
   return (
-    <motion.div
+    <Motion.div
       whileHover={{ y: -4 }}
+      onClick={onClick}
       className="relative bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_3px_0_#e6e6ed] hover:shadow-[0_5px_0_#e6e6ed] hover:border-[#6366f1]/40 p-5 cursor-pointer transition-all overflow-hidden"
     >
       <div
@@ -97,18 +119,12 @@ function SkillCard({ icon, name, band, target, color, accent }) {
         </div>
         <div className="h-2 bg-[#f1f1f6] rounded-full overflow-hidden">
           <div
-            className={`h-full ${color} rounded-full`}
-            style={{
-              width: `${
-                band != null && target
-                  ? Math.min(100, (band / target) * 100)
-                  : 0
-              }%`,
-            }}
+            className={`h-full ${color} rounded-full transition-all`}
+            style={{ width: `${pct}%` }}
           />
         </div>
       </div>
-    </motion.div>
+    </Motion.div>
   );
 }
 
@@ -250,18 +266,22 @@ function SkillsSection({ idUser }) {
   useEffect(() => {
     if (!idUser) return undefined;
     let cancelled = false;
-    (async () => {
+    const loadOverview = async () => {
       try {
         const res = await getSkillOverviewAPI(idUser);
-        if (!cancelled) setSkillOverview(res?.data ?? null);
+        const payload = res?.data?.data ?? res?.data ?? res ?? null;
+        if (!cancelled) setSkillOverview(payload);
       } catch {
         // ignore
       } finally {
         if (!cancelled) setLoading(false);
       }
-    })();
+    };
+    loadOverview();
+    window.addEventListener("test-submitted", loadOverview);
     return () => {
       cancelled = true;
+      window.removeEventListener("test-submitted", loadOverview);
     };
   }, [idUser]);
 
@@ -298,7 +318,8 @@ function SkillsSection({ idUser }) {
       </div>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {SKILL_CARDS.map((s) => {
-          const skill = skillOverview?.[s.key];
+          const skill =
+            skillOverview?.[s.key.toUpperCase()] ?? skillOverview?.[s.key];
           return (
             <SkillCard
               key={s.key}
@@ -308,6 +329,7 @@ function SkillsSection({ idUser }) {
               target={skill?.targetBand ?? null}
               color={s.color}
               accent={s.accent}
+              onClick={() => navigate(`/test?skill=${s.key}`)}
             />
           );
         })}
@@ -398,7 +420,7 @@ function TodayPlanSection({ idUser }) {
       ) : (
         <div className="space-y-2.5">
           {tasks.map((t, i) => {
-            const completed = isTaskCompleted(t);
+            const { completed, needsImprovement, accuracy } = getStudyTaskStatus(t, completionMap);
             const lessonIcon = (() => {
               const k = (t.type || t.skill)?.toLowerCase();
               if (k === "reading") return "📖";
@@ -408,18 +430,53 @@ function TodayPlanSection({ idUser }) {
               if (k === "grammar") return "📝";
               return "📚";
             })();
+            const targetRoute = buildStudyTaskRoute(t) || "/study-planner";
+            const status = completed ? "done" : needsImprovement ? "warning" : "current";
+            const badge = completed
+              ? "✓ Hoàn thành"
+              : needsImprovement
+                ? `⚠ Chưa đạt${accuracy != null ? ` (${accuracy}%)` : ""}`
+                : "Chưa làm";
+            const sub = needsImprovement
+              ? "Đã làm nhưng chưa đạt ≥ 60% — bấm để làm lại cải thiện"
+              : t.estimatedMinutes ?? t.durationMinutes
+                ? `${t.estimatedMinutes ?? t.durationMinutes} phút`
+                : t.description || "";
             return (
               <LessonRow
                 key={t.id ?? i}
                 icon={lessonIcon}
                 title={t.name || t.title || `Lesson ${i + 1}`}
-                sub={
-                  t.estimatedMinutes ?? t.durationMinutes
-                    ? `${t.estimatedMinutes ?? t.durationMinutes} phút`
-                    : t.description || ""
-                }
-                status={completed ? "done" : "current"}
-                badge={completed ? "✓ Hoàn thành" : "Chưa làm"}
+                sub={sub}
+                status={status}
+                badge={badge}
+                onClick={() => {
+                  const navState = {
+                    plannerTaskType: t.type,
+                    plannerTaskId: t.id,
+                    idTopic: t.routeParams?.idTopic || null,
+                    idTestResult: t.routeParams?.idTestResult || null,
+                    fromPlanner: true,
+                  };
+                  if (typeof sessionStorage !== "undefined") {
+                    try {
+                      if (targetRoute.startsWith("/vocab-daily/topic/")) {
+                        sessionStorage.setItem(
+                          "planner_active_topic_task",
+                          JSON.stringify({ ...navState, dateKey: getStudyDateKey() }),
+                        );
+                      } else if (targetRoute.startsWith("/test/review/")) {
+                        sessionStorage.setItem(
+                          "planner_active_review_task",
+                          JSON.stringify({ ...navState, dateKey: getStudyDateKey() }),
+                        );
+                      }
+                    } catch {
+                      // ignore storage quota errors
+                    }
+                  }
+                  navigate(targetRoute, { state: navState });
+                }}
               />
             );
           })}
@@ -454,7 +511,7 @@ function WeaknessSection({ idUser }) {
         queueMicrotask(() => {
           try {
             localStorage.setItem("grammarDashboard", JSON.stringify(dash));
-          } catch (_) {
+          } catch {
             // ignore
           }
         });
@@ -515,6 +572,7 @@ function WeaknessSection({ idUser }) {
           </h2>
         </div>
         <button
+          type="button"
           onClick={() => navigate("/weakness")}
           className="text-xs font-bold text-[#6366f1] hover:underline"
         >
@@ -614,7 +672,7 @@ function RecommendedSection({ idUser, onStartTest }) {
           {recommended.map((t, i) => {
             const meta = ACTIVITY_META[t.testType] || ACTIVITY_META.READING;
             return (
-              <motion.div
+              <Motion.div
                 key={t.idTest ?? i}
                 whileHover={{ y: -3 }}
                 className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_3px_0_#e6e6ed] hover:border-[#6366f1]/30 hover:shadow-[0_5px_0_#e6e6ed] p-5 cursor-pointer transition-all"
@@ -636,7 +694,9 @@ function RecommendedSection({ idUser, onStartTest }) {
                   {t.title || `Test ${i + 1}`}
                 </h3>
                 <div className="flex items-center gap-3 text-xs text-[#64748b] mb-3">
-                  <span>⏱ {t.duration ? `${t.duration} phút` : "—"}</span>
+                  <span>
+                    ⏱ {examDurationMinutes(t) ? `${examDurationMinutes(t)} phút` : "—"}
+                  </span>
                 </div>
                 <button
                   onClick={() => onStartTest?.(t)}
@@ -644,11 +704,128 @@ function RecommendedSection({ idUser, onStartTest }) {
                 >
                   Bắt đầu →
                 </button>
-              </motion.div>
+              </Motion.div>
             );
           })}
         </div>
       )}
+    </section>
+  );
+}
+
+function TeacherReviewUpdatesSection({ idUser }) {
+  const [tickets, setTickets] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!idUser) return undefined;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await getStudentTicketsAPI(idUser, { limit: 3 });
+        const list = res?.data?.tickets ?? res?.data ?? res?.tickets ?? [];
+        if (!cancelled) {
+          setTickets(Array.isArray(list) ? list.slice(0, 3) : []);
+        }
+      } catch {
+        // non-fatal
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [idUser]);
+
+  if (loading || tickets.length === 0) return null;
+
+  const completedCount = tickets.filter(
+    (t) => String(t.status || "").toUpperCase() === "COMPLETED"
+  ).length;
+
+  return (
+    <section className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_3px_0_#e6e6ed] p-4">
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <div className="min-w-0">
+          <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#059669]">
+            👨‍🏫 Phản hồi giáo viên
+          </div>
+          {completedCount > 0 && (
+            <div className="text-[11px] font-bold text-[#047857] mt-0.5">
+              {completedCount} bài đã có điểm
+            </div>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => navigate("/teacher-review-history")}
+          className="text-[11px] font-extrabold text-[#6366f1] hover:underline shrink-0"
+        >
+          Tất cả →
+        </button>
+      </div>
+
+      <div className="space-y-2">
+        {tickets.map((t) => {
+          const status = String(t.status || "").toUpperCase();
+          const isDone = status === "COMPLETED";
+          const isClaimed = status === "CLAIMED" || status === "IN_PROGRESS";
+          const title = t.testResult?.test?.title || `Bài thi ${t.type || ""}`;
+          const targetUrl = t.idTestResult
+            ? `/test/review/${t.idTestResult}${isDone ? "?view=teacher" : ""}`
+            : "/teacher-review-history";
+
+          return (
+            <button
+              key={t.idTicket}
+              type="button"
+              onClick={() => navigate(targetUrl)}
+              className={`w-full text-left flex items-center gap-2.5 p-2.5 rounded-2xl border-2 transition-all cursor-pointer ${
+                isDone
+                  ? "bg-[#f0fdf4]/80 border-[#bbf7d0] hover:border-[#10b981]"
+                  : "bg-[#fafafc] border-[#e6e6ed] hover:border-[#6366f1]"
+              }`}
+            >
+              <div
+                className={`w-8 h-8 rounded-xl flex items-center justify-center text-sm shrink-0 text-white shadow-[0_2px_0_rgba(0,0,0,0.12)] ${
+                  isDone ? "bg-[#10b981]" : isClaimed ? "bg-[#06b6d4]" : "bg-[#f59e0b]"
+                }`}
+              >
+                {t.type === "SPEAKING" ? "🎤" : "✍️"}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="font-extrabold text-xs text-[#1e1b4b] truncate">
+                  {title}
+                </div>
+                <div className="text-[11px] text-[#64748b] truncate">
+                  {isDone
+                    ? `${t.teacher?.nameUser?.trim() || t.teacher?.email?.trim() || "Giáo viên"} đã chấm`
+                    : isClaimed
+                      ? `${t.teacher?.nameUser?.trim() || t.teacher?.email?.trim() || "Giáo viên"} đang chấm bài`
+                      : "Đang chờ nhận bài"}
+                </div>
+              </div>
+              {isDone ? (
+                <span className="px-2 py-0.5 rounded-lg bg-[#10b981] text-white text-[11px] font-black shrink-0 shadow-[0_2px_0_#047857]">
+                  {typeof t.teacherBandScore === "number" ? t.teacherBandScore.toFixed(1) : "✓"}
+                </span>
+              ) : (
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
+                    isClaimed
+                      ? "bg-[#cffafe] text-[#0e7490]"
+                      : "bg-[#fef3c7] text-[#b45309]"
+                  }`}
+                >
+                  {isClaimed ? "Chấm" : "Chờ"}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
     </section>
   );
 }
@@ -700,7 +877,8 @@ function RecentActivitySection({ idUser }) {
           Hoạt động gần đây
         </h2>
         <button
-          onClick={() => navigate("/test")}
+          type="button"
+          onClick={() => navigate("/test?tab=history")}
           className="text-xs font-bold text-[#6366f1] hover:underline"
         >
           Xem tất cả →
@@ -719,7 +897,16 @@ function RecentActivitySection({ idUser }) {
             return (
               <div
                 key={a.idTestResult ?? i}
-                className="flex items-center gap-3 py-2 border-b border-[#f1f1f6] last:border-0"
+                role="button"
+                tabIndex={0}
+                onClick={() => a.idTestResult && navigate(`/test/review/${a.idTestResult}`)}
+                onKeyDown={(e) => {
+                  if ((e.key === "Enter" || e.key === " ") && a.idTestResult) {
+                    e.preventDefault();
+                    navigate(`/test/review/${a.idTestResult}`);
+                  }
+                }}
+                className="flex items-center gap-3 p-2 -mx-2 rounded-2xl hover:bg-[#f8fafc] border-b border-[#f1f1f6] last:border-0 cursor-pointer transition-colors"
               >
                 <div
                   className={`w-10 h-10 rounded-xl ${meta.color} text-white shadow-[0_2px_0_rgba(0,0,0,0.15)] flex items-center justify-center text-base`}
@@ -931,6 +1118,7 @@ const HomePage = () => {
           className="space-y-4 lg:sticky lg:top-[78px] lg:self-start"
         >
           <StreakSidebar idUser={idUser} />
+          <TeacherReviewUpdatesSection idUser={idUser} />
         </aside>
       </main>
 
@@ -940,27 +1128,46 @@ const HomePage = () => {
         idUser={idUser}
       />
 
-      <Modal
-        title="Xác nhận làm bài"
+      <AppModal
         open={confirmStartOpen}
-        onOk={handleConfirmStart}
-        onCancel={() => setConfirmStartOpen(false)}
-        confirmLoading={startingTest}
-        okText="Bắt đầu ngay"
-        cancelText="Để sau"
-        okButtonProps={{ className: "bg-[#6366f1] hover:opacity-90" }}
+        onClose={() => !startingTest && setConfirmStartOpen(false)}
+        title="Xác nhận bắt đầu làm bài"
+        subtitle="Bài thi đề xuất dựa trên năng lực hiện tại"
+        icon="🎯"
+        tone="indigo"
+        size="md"
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={startingTest}
+              onClick={() => setConfirmStartOpen(false)}
+              className="px-4 py-2 rounded-2xl bg-white text-[#64748b] border-2 border-[#e6e6ed] font-extrabold text-xs uppercase tracking-wide hover:border-[#cbd5e1] transition disabled:opacity-50"
+            >
+              Để sau
+            </button>
+            <button
+              type="button"
+              disabled={startingTest}
+              onClick={handleConfirmStart}
+              className="px-5 py-2 rounded-2xl bg-[#6366f1] text-white font-extrabold text-xs uppercase tracking-wide shadow-[0_3px_0_#4338ca] hover:brightness-110 active:translate-y-[1px] transition disabled:opacity-60"
+            >
+              {startingTest ? "Đang khởi tạo..." : "Bắt đầu ngay →"}
+            </button>
+          </>
+        }
       >
-        <p>
+        <p className="text-sm text-[#334155]">
           Bạn có muốn bắt đầu làm đề thi được đề xuất:{" "}
-          <strong>{selectedExamToStart?.title}</strong>?
+          <strong className="text-[#1e1b4b]">{selectedExamToStart?.title}</strong>?
         </p>
-        <div className="bg-[#eef2ff] text-[#4338ca] p-3 rounded mt-3 text-sm">
+        <div className="bg-[#eef2ff] border-2 border-[#c7d2fe] text-[#4338ca] p-3.5 rounded-2xl mt-3 text-sm space-y-1 font-semibold">
           <p>
-            • Thời gian: <strong>{selectedExamToStart?.duration} phút</strong>
+            • Thời gian: <strong>{examDurationMinutes(selectedExamToStart) ?? "—"} phút</strong>
           </p>
-          <p>• Kỹ năng: {selectedExamToStart?.testType}</p>
+          <p>• Kỹ năng: <strong>{selectedExamToStart?.testType}</strong></p>
         </div>
-      </Modal>
+      </AppModal>
     </div>
   );
 };

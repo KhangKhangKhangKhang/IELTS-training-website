@@ -126,14 +126,6 @@ const AssessmentProgressBanner = ({
                 Hướng dẫn (Tour)
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => navigate("/startingPage")}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#eef2ff] border-2 border-[#c7d2fe] text-xs font-extrabold text-[#4338ca] hover:bg-[#e0e7ff] transition-all cursor-pointer"
-            >
-              <Compass className="w-3.5 h-3.5" />
-              Mở trang khởi động
-            </button>
           </div>
         </div>
 
