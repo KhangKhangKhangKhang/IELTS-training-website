@@ -92,7 +92,7 @@ const AdminTopicList = () => {
               onKeyDown={(e) => e.key === "Enter" && handleCreate()}
               placeholder="Tên chủ đề (vd: Crime, Cooking)"
               maxLength={100}
-              className="flex-1 rounded-2xl border-2 border-[#e6e6ed] bg-white p-3 outline-none transition focus:border-[#6366f1] focus:shadow-[0_0_0_4px_rgba(99,102,241,0.12)]"
+              className="flex-1 min-w-0 rounded-2xl border-2 border-[#e6e6ed] bg-white p-3 outline-none transition focus:border-[#6366f1] focus:shadow-[0_0_0_4px_rgba(99,102,241,0.12)]"
             />
             <button
               onClick={handleCreate}

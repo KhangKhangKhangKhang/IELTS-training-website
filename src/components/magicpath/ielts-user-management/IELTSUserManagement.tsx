@@ -130,7 +130,7 @@ export const IELTSUserManagement = ({
           <div className="flex flex-col md:flex-row md:items-center gap-3 mb-4">
             <div className="relative flex-1">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8]">🔍</span>
-              <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Tìm theo tên, email, số điện thoại..." className="w-full pl-9 pr-3 py-2.5 rounded-2xl border-2 border-[#e6e6ed] text-sm font-medium focus:border-[#6366f1] outline-none" />
+              <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Tìm theo tên, email, số điện thoại..." className="w-full pl-9 pr-3 py-2.5 rounded-2xl border-2 border-[#e6e6ed] bg-white text-[#1e1b4b] placeholder:text-[#94a3b8] [color-scheme:light] text-sm font-medium focus:border-[#6366f1] outline-none" />
             </div>
             <div className="flex gap-2 flex-wrap">
               {FILTERS.map(f => <button key={f.key} onClick={() => setFilter(f.key)} className={`px-3.5 py-2 rounded-2xl text-xs font-bold transition-all ${filter === f.key ? 'bg-[#6366f1] text-white shadow-[0_2px_0_#4338ca]' : 'bg-[#f1f1f6] text-[#64748b] hover:bg-[#e6e6ed]'}`}>

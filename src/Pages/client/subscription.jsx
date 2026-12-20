@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Modal, Spin } from "antd";
+import { Spin } from "antd";
+import AppModal from "@/components/shared/AppModal";
 import { toast } from "react-toastify";
 import {
   getPackagesAPI,
@@ -184,18 +185,39 @@ const SubscriptionPage = () => {
           </div>
         )}
 
-        <Modal
+        <AppModal
           open={cancelOpen}
+          onClose={() => !cancelling && setCancelOpen(false)}
           title={`Huỷ gói ${subscription?.package?.name ?? "hiện tại"}?`}
-          okText="Huỷ gói"
-          cancelText="Đóng"
-          okButtonProps={{ danger: true }}
-          confirmLoading={cancelling}
-          onOk={confirmCancel}
-          onCancel={() => !cancelling && setCancelOpen(false)}
+          subtitle="Thao tác này có hiệu lực ngay lập tức"
+          icon="⚠️"
+          tone="rose"
+          size="sm"
+          footer={
+            <>
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={() => setCancelOpen(false)}
+                className="px-4 py-2 rounded-2xl bg-white text-[#64748b] border-2 border-[#e6e6ed] font-extrabold text-xs uppercase tracking-wide hover:border-[#cbd5e1] transition disabled:opacity-50"
+              >
+                Đóng
+              </button>
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={confirmCancel}
+                className="px-5 py-2 rounded-2xl bg-rose-500 text-white font-extrabold text-xs uppercase tracking-wide shadow-[0_3px_0_#be123c] hover:brightness-110 active:translate-y-[1px] transition disabled:opacity-60"
+              >
+                {cancelling ? "Đang huỷ..." : "Xác nhận huỷ gói"}
+              </button>
+            </>
+          }
         >
-          <p>Gói sẽ bị huỷ ngay lập tức để bạn có thể đăng ký gói khác.</p>
-        </Modal>
+          <p className="text-sm text-[#475569] leading-relaxed">
+            Gói hiện tại sẽ bị huỷ ngay lập tức để bạn có thể đăng ký gói khác phù hợp hơn.
+          </p>
+        </AppModal>
       </div>
     </div>
   );

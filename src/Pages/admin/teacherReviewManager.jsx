@@ -139,7 +139,12 @@ const normalizeTicket = (t) => {
     teacherBand: teacherRaw == null ? null : Number(teacherRaw),
     status,
     date: dateRaw ? new Date(dateRaw).toLocaleDateString("vi-VN") : "—",
-    teacher: t.teacher?.nameUser ?? t.teacherName ?? null,
+    teacher:
+      t.teacher?.nameUser?.trim() ||
+      t.teacher?.email?.trim() ||
+      t.teacherName?.trim() ||
+      null,
+    teacherEmail: t.teacher?.email?.trim() || t.teacherEmail?.trim() || null,
     teacherId: t.idTeacher ?? t.teacher?.idUser ?? null,
     commission: t.commissionAmount ?? t.commission ?? null,
   };
