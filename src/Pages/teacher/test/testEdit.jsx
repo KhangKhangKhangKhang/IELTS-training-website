@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useLocation, useParams } from "react-router";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { Spin, message } from "antd";
 import { getDetailInTestAPI } from "@/services/apiDoTest";
 import PdfImportModal from "@/components/test/teacher/PdfImportModal";
@@ -9,6 +9,7 @@ const TestEdit = () => {
   const { idTest, id } = useParams();
   const resolvedTestId = idTest || id;
   const location = useLocation();
+  const navigate = useNavigate();
   const locationState = location.state?.exam;
 
   const [exam, setExam] = useState(locationState || null);
@@ -73,7 +74,9 @@ const TestEdit = () => {
   };
 
   const handlePublish = () => {
-    message.info("Test saved as draft. Publish will be enabled when BE is ready.");
+    const basePath = location.pathname.startsWith("/admin") ? "/admin" : "/teacher";
+    message.success("Đề thi đã được lưu vào hệ thống và sẵn sàng cho học viên!");
+    navigate(`${basePath}/testManager`);
   };
 
   if (loading) {

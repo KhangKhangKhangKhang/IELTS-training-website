@@ -17,6 +17,7 @@ export const extractPdfExamAPI = async ({ file, testType, title, level }) => {
     headers: {
       "Content-Type": "multipart/form-data",
     },
+    timeout: 120000,
   });
   return res.data;
 };

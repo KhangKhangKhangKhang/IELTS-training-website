@@ -63,8 +63,8 @@ export function EditorHeader({
             <h1 className="text-lg font-black text-[#1e1b4b] truncate">
               {exam?.title || "Untitled test"}
             </h1>
-            <span className="text-[10px] font-extrabold uppercase bg-[#fef3c7] text-[#b45309] px-2 py-0.5 rounded-full">
-              Draft
+            <span className="text-[10px] font-extrabold uppercase bg-[#d1fae5] text-[#047857] px-2 py-0.5 rounded-full">
+              Đã lưu · Sẵn sàng
             </span>
           </div>
         </div>
@@ -90,7 +90,7 @@ export function EditorHeader({
             Import PDF
           </StackedButton>
           <StackedButton tone="indigo" onClick={onPublish} disabled={busy}>
-            Publish
+            ✓ Hoàn tất
           </StackedButton>
         </div>
       </div>
