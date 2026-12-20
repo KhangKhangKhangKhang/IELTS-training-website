@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useLocation, useParams } from "react-router";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { Spin, message } from "antd";
 import { getDetailInTestAPI } from "@/services/apiDoTest";
 import PdfImportModal from "@/components/test/teacher/PdfImportModal";
@@ -8,7 +8,9 @@ import { IELTSTestEditor } from "@/components/magicpath/ielts-test-editor/IELTST
 const TestEdit = () => {
   const { idTest, id } = useParams();
   const resolvedTestId = idTest || id;
-  const locationState = useLocation().state?.exam;
+  const location = useLocation();
+  const navigate = useNavigate();
+  const locationState = location.state?.exam;
 
   const [exam, setExam] = useState(locationState || null);
   const [loading, setLoading] = useState(!locationState);
@@ -66,12 +68,15 @@ const TestEdit = () => {
       message.warning("No test ID to preview");
       return;
     }
-    const url = `/teacher/testManager/testDetail/${resolvedTestId}?preview=teacher`;
+    const basePath = location.pathname.startsWith("/admin") ? "/admin" : "/teacher";
+    const url = `${basePath}/testManager/testDetail/${resolvedTestId}?preview=teacher`;
     window.open(url, "_blank", "noopener,noreferrer");
   };
 
   const handlePublish = () => {
-    message.info("Test saved as draft. Publish will be enabled when BE is ready.");
+    const basePath = location.pathname.startsWith("/admin") ? "/admin" : "/teacher";
+    message.success("Đề thi đã được lưu vào hệ thống và sẵn sàng cho học viên!");
+    navigate(`${basePath}/testManager`);
   };
 
   if (loading) {

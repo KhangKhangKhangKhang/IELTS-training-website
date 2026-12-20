@@ -62,6 +62,15 @@ export const createWritingTaskAPI = async (formdata) => {
   return res.data; // { id, title, description, ... }
 };
 
+export const getWritingDraftAPI = async (idTestResult) => {
+  const res = await API.get(`/user-test-result/${idTestResult}/writing-draft`);
+  return res.data.writingSubmissions;
+};
+
+export const saveWritingDraftAPI = async (idTestResult, writingSubmissions) => {
+  await API.patch(`/user-test-result/${idTestResult}/writing-draft`, { writingSubmissions });
+};
+
 export const createWritingSubmissionAPI = async (data, idTestResult) => {
   const targetTestResult = idTestResult || data?.idTestResult;
   if (!targetTestResult) {

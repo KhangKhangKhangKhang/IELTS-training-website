@@ -3,7 +3,6 @@ const LEGACY_GROUP_TO_BACKEND_TYPE = {
   MCQ: "MULTIPLE_CHOICE",
   TFNG: "TRUE_FALSE_NOT_GIVEN",
   YES_NO_NOTGIVEN: "YES_NO_NOT_GIVEN",
-  YES_NO_NOT_GIVEN: "YES_NO_NOT_GIVEN",
   MATCHING: "MATCHING_FEATURES",
   FILL_BLANK: "SENTENCE_COMPLETION",
   LABELING: "DIAGRAM_LABELING",
@@ -482,9 +481,38 @@ export const normalizeTestResultDataForLegacy = (rawData) => {
 
   const test = rawData?.test ? normalizeTestDataForLegacy(rawData.test) : rawData?.test;
   const userAnswersSource = toArray(rawData?.userAnswers || rawData?.userAnswer);
-  const userAnswers = userAnswersSource.map((item) =>
-    item?.answerPayload ? payloadToLegacyUserAnswer(item) : item
+  const questions = new Map(
+    toArray(test?.parts).flatMap((part) =>
+      toArray(part.questionGroups).flatMap((group) =>
+        toArray(group.questions).map((question) => [question.idQuestion, question])
+      )
+    )
   );
+  const userAnswers = userAnswersSource.map((item) => {
+    if (!item?.answerPayload) return item;
+    const answer = payloadToLegacyUserAnswer(item);
+    const question = questions.get(item.idQuestion);
+    if (!question) return answer;
+
+    const formatOption = (option) =>
+      [option?.matching_key, option?.answer_text].filter(Boolean).join(". ");
+    const userAnswer = item.answerType === "MULTIPLE_CHOICE"
+      ? toArray(item.answerPayload.selectedIndexes)
+          .map((index) => formatOption(question.answers[index]) || indexToKey(index))
+          .filter(Boolean).join(", ")
+      : answer.answerText;
+    const correctAnswer = toArray(question.correct_answers)
+      .map((option) => item.answerType === "MULTIPLE_CHOICE" ? formatOption(option) : option.answer_text)
+      .filter(Boolean).join(", ");
+    return {
+      ...answer,
+      questionId: question.questionNumber,
+      questionType: question.questionType,
+      questionText: question.content,
+      userAnswer,
+      correctAnswer,
+    };
+  });
 
   const writingSubmissions = toArray(rawData?.writingSubmissions || rawData?.writingSubmission).map((item) =>
     normalizeWritingSubmission(item)
@@ -915,11 +943,20 @@ export const buildLegacyAnswerForAdapter = (qid, val, userAnswerType) => {
 
   const base = { idQuestion, userAnswerType };
   const normalized = toStringSafe(userAnswerType).trim().toUpperCase();
+  if (normalized === "MCQ" || normalized === "MULTIPLE_CHOICE") {
+    if (Array.isArray(val)) {
+      if (!val.length) return null;
+      return {
+        idQuestion,
+        answerType: "MULTIPLE_CHOICE",
+        answerPayload: { type: "MULTIPLE_CHOICE", selectedIndexes: val },
+      };
+    }
+    return { ...base, matching_key: toStringSafe(val) };
+  }
 
   // Selected a letter/index → matching_key (MCQ + all MATCHING_*)
   if (
-    normalized === "MCQ" ||
-    normalized === "MULTIPLE_CHOICE" ||
     normalized === "MATCHING" ||
     normalized.startsWith("MATCHING_") ||
     normalized === "LABELING" ||

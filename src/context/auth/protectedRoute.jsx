@@ -1,6 +1,4 @@
 import { Navigate, Outlet, Link, useLocation } from "react-router-dom";
-import { useEffect, useState } from "react";
-import { introspectAPI } from "@/services/apiAuth";
 import { useAuth } from "../authContext";
 import { Button, Result, Spin } from "antd";
 
@@ -9,15 +7,20 @@ const ProtectedRoute = () => {
   const role = user?.role;
   const location = useLocation();
 
-  const path = location.pathname;
-  const isAdmin = path.includes("admin");
-  const isTeacher = path.includes("teacher");
-
+  const [, section] = location.pathname.toLowerCase().split("/");
   const isForbidden =
-    (role === "USER" && (isAdmin || isTeacher)) ||
-    (role === "GIAOVIEN" && isAdmin);
+    (section === "admin" && role !== "ADMIN") ||
+    (section === "teacher" && !["GIAOVIEN", "ADMIN"].includes(role));
 
-  if (location.pathname === "/") {
+  if (loading) {
+    return (
+      <div className="text-center py-12">
+        <Spin size="large" />
+      </div>
+    );
+  }
+
+  if (isAuth && location.pathname === "/") {
     if (role === "USER") {
       return <Navigate to="/homepage" replace />;
     }
@@ -28,13 +31,7 @@ const ProtectedRoute = () => {
       return <Navigate to="/admin/dashboard" replace />;
     }
   }
-  if (isAuth === null) {
-    return (
-      <div className="text-center py-12">
-        <Spin size="large" />
-      </div>
-    );
-  }
+
   if (!isAuth) {
     return <Navigate to={"/landingPage"} />;
   }

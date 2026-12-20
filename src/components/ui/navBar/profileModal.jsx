@@ -11,10 +11,12 @@ import {
   CheckCircle,
   Loader2, // Icon xoay khi loading
 } from "lucide-react";
+import { message } from "antd";
+import Cookies from "js-cookie";
 import { userProfileAPI, updateUserAPI } from "@/services/apiUser";
 import { useAuth } from "@/context/authContext";
 
-const ProfileModal = ({ isOpen, onClose }) => {
+const ProfileModal = ({ isOpen, onClose, embedded = false }) => {
   const [formData, setFormData] = useState({
     fullName: "",
     email: "",
@@ -26,33 +28,45 @@ const ProfileModal = ({ isOpen, onClose }) => {
     level: "Low",
   });
 
-  const { user } = useAuth();
+  const { user, setUser } = useAuth();
   const [errors, setErrors] = useState({});
   const [isLoading, setIsLoading] = useState(false);
+  const [isFetching, setIsFetching] = useState(false);
 
-  // ✅ Load thông tin user khi mở modal
+  // ✅ Load thông tin user khi mở modal hoặc khi render dạng trang (/profile)
   useEffect(() => {
-    if (isOpen && user?.idUser) {
-      userProfileAPI(user.idUser)
-        .then((res) => {
-          const data = res.data;
-          setFormData((prev) => ({
-            ...prev,
-            fullName: data.nameUser || "",
-            email: data.email || "",
-            phone: data.phoneNumber || "",
-            address: data.address || "",
-            avatar: data.avatar || "",
-            avatarFile: null,
-            gender: data.gender || "Male",
-            level: data.level || "Low",
-          }));
-        })
-        .catch((err) => {
-          console.error("Lỗi load user:", err);
-        });
-    }
-  }, [isOpen, user?.idUser]);
+    if (!(isOpen || embedded) || !user?.idUser) return undefined;
+    let cancelled = false;
+    setIsFetching(true);
+    userProfileAPI(user.idUser)
+      .then((res) => {
+        if (cancelled) return;
+        const data = res?.data ?? res;
+        if (!data || typeof data !== "object") return;
+        setFormData((prev) => ({
+          ...prev,
+          fullName: data.nameUser || "",
+          email: data.email || "",
+          phone: data.phoneNumber || "",
+          address: data.address || "",
+          avatar: data.avatar || "",
+          avatarFile: null,
+          gender: data.gender === "Female" ? "Female" : "Male",
+          level: data.level || "Low",
+        }));
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error("Lỗi load user:", err);
+        message.error("Không tải được thông tin cá nhân");
+      })
+      .finally(() => {
+        if (!cancelled) setIsFetching(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, embedded, user?.idUser]);
 
   // ✅ Xử lý thay đổi input
   const handleChange = (e) => {
@@ -93,9 +107,9 @@ const ProfileModal = ({ isOpen, onClose }) => {
       newErrors.email = "Email không hợp lệ";
     }
 
-    // Validate Phone (Độ dài tối thiểu 9)
-    if (formData.phone && formData.phone.length < 9) {
-      newErrors.phone = "Số điện thoại phải từ 9 đến 12 số";
+    // Validate Phone (BE yêu cầu 10-12 số nếu có nhập)
+    if (formData.phone && (formData.phone.length < 10 || formData.phone.length > 12)) {
+      newErrors.phone = "Số điện thoại phải từ 10 đến 12 số";
     }
 
     setErrors(newErrors);
@@ -111,24 +125,44 @@ const ProfileModal = ({ isOpen, onClose }) => {
 
     try {
       const form = new FormData();
-      form.append("nameUser", formData.fullName);
-      form.append("email", formData.email);
-      form.append("phoneNumber", formData.phone);
-      form.append("address", formData.address);
-      form.append("gender", formData.gender);
+      form.append("nameUser", formData.fullName.trim());
+      form.append("email", formData.email.trim());
+      if (formData.phone.trim()) {
+        form.append("phoneNumber", formData.phone.trim());
+      }
+      if (formData.address.trim()) {
+        form.append("address", formData.address.trim());
+      }
+      form.append("gender", formData.gender === "Female" ? "Female" : "Male");
       form.append("level", formData.level);
 
       if (formData.avatarFile) {
         form.append("avatar", formData.avatarFile);
       }
 
-      await updateUserAPI(user.idUser, form);
+      const res = await updateUserAPI(user.idUser, form);
+      const updated = res?.data ?? {};
+      const mergedUser = {
+        ...user,
+        nameUser: updated.nameUser ?? formData.fullName.trim(),
+        email: updated.email ?? formData.email.trim(),
+        phoneNumber: updated.phoneNumber ?? (formData.phone.trim() || user.phoneNumber),
+        address: updated.address ?? (formData.address.trim() || user.address),
+        gender: updated.gender ?? formData.gender,
+        level: updated.level ?? formData.level,
+        avatar: updated.avatar ?? user.avatar,
+      };
+      setUser?.(mergedUser);
+      Cookies.set("user", JSON.stringify(mergedUser));
 
-      alert("Cập nhật thông tin thành công!");
-      onClose();
+      message.success("Cập nhật thông tin thành công!");
+      onClose?.();
     } catch (error) {
       console.error("Lỗi cập nhật thông tin:", error);
-      alert("Có lỗi xảy ra khi cập nhật.");
+      const errMsg = error?.response?.data?.message;
+      message.error(
+        Array.isArray(errMsg) ? errMsg.join(", ") : errMsg || "Có lỗi xảy ra khi cập nhật.",
+      );
     } finally {
       setIsLoading(false); // Tắt loading dù thành công hay thất bại
     }
@@ -139,7 +173,7 @@ const ProfileModal = ({ isOpen, onClose }) => {
     const file = e.target.files[0];
     if (file) {
       if (!file.type.startsWith("image/")) {
-        alert("Vui lòng chọn file ảnh hợp lệ");
+        message.warning("Vui lòng chọn file ảnh hợp lệ");
         return;
       }
       setFormData((prev) => ({
@@ -157,27 +191,36 @@ const ProfileModal = ({ isOpen, onClose }) => {
     }
   };
 
-  if (!isOpen) return null;
+  if (!isOpen && !embedded) return null;
 
-  return (
-    // Backdrop mờ
-    <div className="fixed inset-0 bg-gray-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 transition-all duration-300">
-      <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl max-h-[90vh] overflow-y-auto transform transition-all scale-100">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 sticky top-0 bg-white z-10">
-          <div>
-            <h2 className="text-xl font-bold text-gray-800">
-              Thông tin cá nhân
-            </h2>
-            <p className="text-sm text-gray-500">Cập nhật hồ sơ của bạn</p>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-2 bg-gray-50 rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-all"
-          >
-            <X className="h-5 w-5" />
-          </button>
+  const card = (
+    <div
+      onClick={(e) => e.stopPropagation()}
+      className={
+        embedded
+          ? "bg-white text-[#1e1b4b] [color-scheme:light] rounded-3xl border-2 border-[#e6e6ed] shadow-[0_4px_0_#e6e6ed] w-full max-w-2xl mx-auto overflow-hidden"
+          : "bg-white text-[#1e1b4b] [color-scheme:light] rounded-3xl border-2 border-[#e6e6ed] w-full max-w-lg shadow-[0_20px_50px_rgba(30,27,75,0.22)] max-h-[90vh] overflow-y-auto transform transition-all scale-100"
+      }
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between px-6 py-4 bg-gradient-to-r from-[#6366f1] via-[#7c3aed] to-[#a855f7] text-white sticky top-0 z-10">
+        <div>
+          <h2 className="text-lg font-black text-white" style={{ fontFamily: "Nunito, sans-serif" }}>
+            Thông tin cá nhân
+          </h2>
+          <p className="text-xs text-white/85">Cập nhật hồ sơ học tập của bạn</p>
         </div>
+        {!embedded && onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng hồ sơ"
+            className="h-8 w-8 bg-white/15 rounded-xl text-white hover:bg-white/25 flex items-center justify-center transition-all"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        )}
+      </div>
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
@@ -227,10 +270,11 @@ const ProfileModal = ({ isOpen, onClose }) => {
                 <input
                   type="text"
                   name="fullName"
-                  placeholder="Nhập họ tên"
+                  placeholder={isFetching ? "Đang tải..." : "Nhập họ tên"}
                   value={formData.fullName}
                   onChange={handleChange}
-                  className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                  disabled={isFetching}
+                  className="w-full pl-10 pr-4 py-2.5 bg-gray-50 text-gray-900 placeholder:text-gray-400 border border-gray-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all disabled:opacity-60"
                 />
               </div>
             </div>
@@ -249,7 +293,8 @@ const ProfileModal = ({ isOpen, onClose }) => {
                     name="email"
                     value={formData.email}
                     onChange={handleChange}
-                    className={`w-full pl-10 pr-4 py-2.5 bg-gray-50 border rounded-lg focus:bg-white focus:outline-none focus:ring-2 transition-all ${
+                    disabled={isFetching}
+                    className={`w-full pl-10 pr-4 py-2.5 bg-gray-50 text-gray-900 placeholder:text-gray-400 border rounded-lg focus:bg-white focus:outline-none focus:ring-2 transition-all disabled:opacity-60 ${
                       errors.email
                         ? "border-red-300 focus:border-red-500 focus:ring-red-200"
                         : "border-gray-200 focus:border-blue-500 focus:ring-blue-500/20"
@@ -273,10 +318,11 @@ const ProfileModal = ({ isOpen, onClose }) => {
                   <input
                     type="text" // Dùng text để regex hoạt động mượt hơn number
                     name="phone"
-                    placeholder="9-12 số"
+                    placeholder="10-12 số"
                     value={formData.phone}
                     onChange={handleChange}
-                    className={`w-full pl-10 pr-4 py-2.5 bg-gray-50 border rounded-lg focus:bg-white focus:outline-none focus:ring-2 transition-all ${
+                    disabled={isFetching}
+                    className={`w-full pl-10 pr-4 py-2.5 bg-gray-50 text-gray-900 placeholder:text-gray-400 border rounded-lg focus:bg-white focus:outline-none focus:ring-2 transition-all disabled:opacity-60 ${
                       errors.phone
                         ? "border-red-300 focus:border-red-500 focus:ring-red-200"
                         : "border-gray-200 focus:border-blue-500 focus:ring-blue-500/20"
@@ -301,9 +347,11 @@ const ProfileModal = ({ isOpen, onClose }) => {
                 <input
                   type="text"
                   name="address"
+                  placeholder="Nhập địa chỉ"
                   value={formData.address}
                   onChange={handleChange}
-                  className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                  disabled={isFetching}
+                  className="w-full pl-10 pr-4 py-2.5 bg-gray-50 text-gray-900 placeholder:text-gray-400 border border-gray-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all disabled:opacity-60"
                 />
               </div>
             </div>
@@ -318,11 +366,11 @@ const ProfileModal = ({ isOpen, onClose }) => {
                   name="gender"
                   value={formData.gender}
                   onChange={handleChange}
-                  className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 cursor-pointer"
+                  disabled={isFetching}
+                  className="w-full px-4 py-2.5 bg-gray-50 text-gray-900 border border-gray-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 cursor-pointer disabled:opacity-60"
                 >
-                  <option value="Male">Nam</option>
-                  <option value="Female">Nữ</option>
-                  <option value="Other">Khác</option>
+                  <option value="Male" className="text-gray-900 bg-white">Nam</option>
+                  <option value="Female" className="text-gray-900 bg-white">Nữ</option>
                 </select>
               </div>
 
@@ -340,18 +388,20 @@ const ProfileModal = ({ isOpen, onClose }) => {
 
           {/* Footer Buttons */}
           <div className="pt-2 flex gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={isLoading}
-              className="flex-1 px-4 py-2.5 text-sm font-semibold text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 rounded-lg transition-colors shadow-sm disabled:opacity-70"
-            >
-              Huỷ bỏ
-            </button>
+            {!embedded && onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={isLoading}
+                className="flex-1 px-4 py-2.5 text-xs font-extrabold uppercase tracking-wide text-[#64748b] bg-white border-2 border-[#e6e6ed] hover:border-[#cbd5e1] rounded-2xl transition-colors disabled:opacity-70"
+              >
+                Huỷ bỏ
+              </button>
+            )}
             <button
               type="submit"
               disabled={isLoading}
-              className="flex-1 px-4 py-2.5 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 rounded-lg shadow-md hover:shadow-lg transition-all flex items-center justify-center disabled:opacity-70 disabled:cursor-not-allowed"
+              className="flex-1 px-4 py-2.5 text-xs font-extrabold uppercase tracking-wide text-white bg-[#6366f1] hover:brightness-110 active:translate-y-[1px] rounded-2xl shadow-[0_4px_0_#4338ca] transition-all flex items-center justify-center disabled:opacity-70 disabled:cursor-not-allowed"
             >
               {isLoading ? (
                 <>
@@ -367,7 +417,18 @@ const ProfileModal = ({ isOpen, onClose }) => {
             </button>
           </div>
         </form>
-      </div>
+    </div>
+  );
+
+  if (embedded) return card;
+
+  return (
+    // Backdrop mờ
+    <div
+      onClick={() => !isLoading && onClose?.()}
+      className="fixed inset-0 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center z-[1000] p-4 transition-all duration-200"
+    >
+      {card}
     </div>
   );
 };

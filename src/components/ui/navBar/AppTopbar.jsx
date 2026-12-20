@@ -23,11 +23,11 @@ import {
   Search,
   Cookie,
   Crown,
+  Library,
 } from "lucide-react";
 const ChatBotWidget = lazy(() => import("./chatBotWidget"));
 import Cookies from "js-cookie";
 import StreakWidget from "./StreakWidget";
-import XpWidget from "./xPWidget";
 import SubscriptionNavbarButton from "../../navbar/SubscriptionNavbarButton";
 import { useAuth } from "@/context/authContext";
 import { getNotificationsAPI } from "@/services/apiNotifications";
@@ -131,6 +131,7 @@ const TEACHER_LINKS = [
   { name: "Duyệt bài", href: "/teacher/moderation", icon: ShieldCheck },
   //{ name: "Danh sách", href: "/teacher/userList", icon: Users2 },
   { name: "Chấm bài", href: "/teacher/teacher-review", icon: ClipboardCheck },
+  { name: "Vocabulary", href: "/teacher/vocabulary", icon: Library },
 ];
 
 const ADMIN_LINKS = [
@@ -140,6 +141,7 @@ const ADMIN_LINKS = [
   { name: "Content", href: "/admin/testManager", icon: FileStack },
   { name: "Chấm bài", href: "/admin/teacher-review", icon: ClipboardCheck },
   { name: "Gói đăng ký", href: "/admin/subscriptions", icon: Crown },
+  { name: "Vocabulary", href: "/admin/vocabulary", icon: Library },
 ];
 
 /* ------------------------------------------------------------------------- */
@@ -171,7 +173,7 @@ const AppTopbar = ({
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, setIsAuth, setUser } = useAuth();
   const notifRef = useRef(null);
   const searchRef = useRef(null);
 
@@ -234,6 +236,8 @@ const AppTopbar = ({
     Cookies.remove("accessToken");
     Cookies.remove("user");
     Cookies.remove("refreshToken");
+    setIsAuth?.(false);
+    setUser?.(null);
     navigate(logoutRedirect);
   };
 
@@ -283,8 +287,8 @@ const AppTopbar = ({
   return (
     <>
       <nav className="sticky top-0 z-50 w-full bg-gradient-to-r from-white via-[#fafafc] to-white/95 backdrop-blur-md border-b border-slate-200/70 shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-[68px] gap-4">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-5 xl:px-6">
+          <div className="flex items-center justify-between h-[68px] gap-2 xl:gap-3">
             {/* Brand */}
             <button
               onClick={() => handleNav(filteredLinks[0]?.href ?? "/")}
@@ -301,7 +305,10 @@ const AppTopbar = ({
             </button>
 
             {/* Desktop nav (xl to accommodate up to 9 links) */}
-            <div className="hidden xl:flex items-center gap-0.5 bg-slate-100/80 rounded-2xl p-1 shadow-inner border border-slate-200/60">
+            <div
+              data-tour="nav-links"
+              className="hidden xl:flex items-center gap-0.5 bg-slate-100/80 rounded-2xl p-1 shadow-inner border border-slate-200/60 min-w-0"
+            >
               {filteredLinks.map((link) => {
                 const Icon = link.icon;
                 const active = isActive(link.href);
@@ -309,14 +316,14 @@ const AppTopbar = ({
                   <button
                     key={link.href}
                     onClick={() => handleNav(link.href)}
-                    className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[13px] font-bold transition-all duration-150 ${
+                    className={`flex items-center gap-1.5 px-2.5 2xl:px-3.5 py-2 rounded-xl text-[13px] font-bold whitespace-nowrap shrink-0 transition-all duration-150 ${
                       active
                         ? `${a.chip} scale-[1.02]`
                         : "text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-sm"
                     }`}
                   >
                     <Icon
-                      className={`h-4 w-4 transition-transform ${
+                      className={`h-4 w-4 shrink-0 transition-transform ${
                         active ? "" : "group-hover:scale-110"
                       }`}
                     />
@@ -432,17 +439,10 @@ const AppTopbar = ({
               {/* Subscription (Pro) — students only */}
               {role === "student" && <SubscriptionNavbarButton />}
 
-              {/* Role-specific widgets (Xp / Streak) */}
+              {/* Role-specific widgets (Streak + merged XP/Level dropdown) */}
               {(showXp || showStreak || rightSlot) && (
                 <div className="hidden lg:flex items-center gap-1.5">
-                  {showXp && <XpWidget />}
-                  {showStreak && (
-                    <StreakWidget
-                      onClick={() => {
-                        if (onOpenProfile) onOpenProfile();
-                      }}
-                    />
-                  )}
+                  {(showStreak || showXp) && <StreakWidget showXp={showXp} />}
                   {rightSlot}
                 </div>
               )}
@@ -496,8 +496,18 @@ const AppTopbar = ({
                             }}
                             className="w-full text-left px-4 py-3 hover:bg-slate-50 transition flex gap-3 border-b border-slate-50 last:border-b-0"
                           >
-                            <div className="shrink-0 h-9 w-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-base">
-                              {n.type === "TEST_RESULT" ? "📊" : "📋"}
+                            <div
+                              className={`shrink-0 h-9 w-9 rounded-xl flex items-center justify-center text-base ${
+                                n.type === "TEACHER_REVIEW_COMPLETED"
+                                  ? "bg-emerald-50 text-emerald-600"
+                                  : "bg-indigo-50 text-indigo-600"
+                              }`}
+                            >
+                              {n.type === "TEACHER_REVIEW_COMPLETED"
+                                ? "👨‍🏫"
+                                : n.type === "TEST_RESULT"
+                                  ? "📊"
+                                  : "📋"}
                             </div>
                             <div className="flex-1 min-w-0">
                               <div className="text-[13px] font-bold text-slate-800 truncate">
@@ -520,6 +530,7 @@ const AppTopbar = ({
 
               {/* Profile trigger (opens modal directly) */}
               <button
+                data-tour="nav-profile"
                 onClick={() => {
                   if (onOpenProfile) onOpenProfile();
                   else
@@ -531,19 +542,19 @@ const AppTopbar = ({
                         : "/profile"
                     );
                 }}
-                title="Hồ sơ cá nhân"
-                className="flex items-center gap-2 pl-1.5 pr-2.5 py-1.5 rounded-xl bg-white border border-slate-200 shadow-sm hover:bg-slate-50 hover:border-slate-300 hover:shadow transition-all duration-150"
+                title={user?.nameUser ? `Hồ sơ cá nhân (${user.nameUser})` : "Hồ sơ cá nhân"}
+                className="flex items-center gap-2 pl-1.5 pr-1.5 2xl:pr-2.5 py-1.5 rounded-xl bg-white border border-slate-200 shadow-sm hover:bg-slate-50 hover:border-slate-300 hover:shadow transition-all duration-150"
               >
                 <Avatar name={user?.nameUser} src={user?.avatar} />
-                <span className="hidden lg:inline text-sm font-bold text-slate-700 max-w-[8rem] truncate">
+                <span className="hidden 2xl:inline text-sm font-bold text-slate-700 max-w-[7.5rem] truncate">
                   {user?.nameUser ?? "User"}
                 </span>
               </button>
 
               {/* Quick logout (xl+) */}
-              <div className="hidden xl:block">
-                <StackedButton tone="danger" size="sm" onClick={handleLogout}>
-                  <LogOut className="h-3.5 w-3.5" /> Đăng xuất
+              <div className="hidden xl:block shrink-0">
+                <StackedButton tone="danger" size="sm" onClick={handleLogout} className="whitespace-nowrap px-2.5">
+                  <LogOut className="h-3.5 w-3.5 shrink-0" /> Đăng xuất
                 </StackedButton>
               </div>
 

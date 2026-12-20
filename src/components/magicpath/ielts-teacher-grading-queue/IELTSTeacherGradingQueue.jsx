@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Card, Tag, PillButton } from "./queueUI";
 import { ScoringDrawer } from "./queueScoring";
 
@@ -12,14 +12,15 @@ const TABS = [
 export const IELTSTeacherGradingQueue = ({
   tickets = [],
   counts: countsProp,
-  monthlyIncome = "2.4M",
   onClaim,
   onUnclaim,
+  onLoadDetail,
   onSubmit,
   loading = false,
 }) => {
   const [tab, setTab] = useState("PENDING");
   const [scoring, setScoring] = useState(null);
+  const [opening, setOpening] = useState(false);
   const [toast, setToast] = useState(false);
   const [toastMsg, setToastMsg] = useState("Score submitted successfully!");
 
@@ -38,18 +39,22 @@ export const IELTSTeacherGradingQueue = ({
     setTimeout(() => setToast(false), 2200);
   };
 
-  const submit = async (payload) => {
-    setScoring(null);
-    if (onSubmit) {
-      try {
-        await onSubmit(payload);
-        showToast("Score submitted successfully!");
-      } catch (e) {
-        showToast("Score submission failed");
-      }
-    } else {
-      showToast("Score submitted successfully!");
+  const openScoring = async (ticket) => {
+    setOpening(true);
+    try {
+      const detail = await onLoadDetail(ticket);
+      setScoring({ ticket, detail });
+    } catch {
+      showToast("Could not load ticket details.");
+    } finally {
+      setOpening(false);
     }
+  };
+
+  const submit = async (payload) => {
+    await onSubmit(scoring.ticket, payload);
+    setScoring(null);
+    showToast("Score submitted successfully!");
   };
 
   const handleClaim = async (t) => {
@@ -57,7 +62,7 @@ export const IELTSTeacherGradingQueue = ({
       try {
         await onClaim(t);
         showToast(`Claimed test from ${t.student}`);
-      } catch (e) {
+      } catch {
         showToast("Claim failed");
       }
     } else {
@@ -70,7 +75,7 @@ export const IELTSTeacherGradingQueue = ({
       try {
         await onUnclaim(t);
         showToast(`Returned test from ${t.student}`);
-      } catch (e) {
+      } catch {
         showToast("Return failed");
       }
     } else {
@@ -103,7 +108,6 @@ export const IELTSTeacherGradingQueue = ({
           <Summary icon="📥" label="Pending" value={counts.PENDING} tone="#f59e0b" />
           <Summary icon="📌" label="Claimed" value={counts.CLAIMED} tone="#06b6d4" />
           <Summary icon="✍️" label="In Progress" value={counts.IN_PROGRESS} tone="#a855f7" />
-          {/* <Summary icon="💰" label="Monthly income" value={monthlyIncome} tone="#10b981" /> */}
         </div>
 
         {/* Tabs + table */}
@@ -139,6 +143,7 @@ export const IELTSTeacherGradingQueue = ({
                   <th className="py-2.5 pr-3">Type</th>
                   <th className="py-2.5 pr-3">Student</th>
                   <th className="py-2.5 pr-3">Test</th>
+                  <th className="py-2.5 pr-3">Giáo viên</th>
                   <th className="py-2.5 pr-3">AI Band</th>
                   {tab === "COMPLETED" && <th className="py-2.5 pr-3">Teacher Band</th>}
                   <th className="py-2.5 pr-3">Date</th>
@@ -160,8 +165,22 @@ export const IELTSTeacherGradingQueue = ({
                       {t.student}
                     </td>
                     <td className="py-3 pr-3 text-sm text-[#64748b] font-medium">{t.test}</td>
+                    <td className="py-3 pr-3 whitespace-nowrap">
+                      {t.teacher ? (
+                        <div>
+                          <div className="font-bold text-sm text-[#1e1b4b]">{t.teacher}</div>
+                          {t.teacherEmail && t.teacherEmail !== t.teacher && (
+                            <div className="text-[11px] text-[#64748b] font-medium">
+                              {t.teacherEmail}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-xs font-medium text-[#94a3b8]">—</span>
+                      )}
+                    </td>
                     <td className="py-3 pr-3 font-black text-[#6366f1]">
-                      {typeof t.aiBand === "number" ? t.aiBand.toFixed(1) : t.aiBand}
+                      {typeof t.aiBand === "number" ? t.aiBand.toFixed(1) : "—"}
                     </td>
                     {tab === "COMPLETED" && (
                       <td className="py-3 pr-3 font-black text-[#10b981]">
@@ -186,7 +205,7 @@ export const IELTSTeacherGradingQueue = ({
                           <PillButton variant="ghost" onClick={() => handleUnclaim(t)}>
                             Return
                           </PillButton>
-                          <PillButton variant="cyan" onClick={() => setScoring(t)}>
+                          <PillButton variant="cyan" onClick={() => openScoring(t)} disabled={opening}>
                             Start grading
                           </PillButton>
                         </div>
@@ -196,27 +215,27 @@ export const IELTSTeacherGradingQueue = ({
                           <PillButton variant="ghost" onClick={() => handleUnclaim(t)}>
                             Return
                           </PillButton>
-                          <PillButton variant="primary" onClick={() => setScoring(t)}>
+                          <PillButton variant="primary" onClick={() => openScoring(t)} disabled={opening}>
                             Continue grading
                           </PillButton>
                         </div>
                       )}
                       {t.status === "COMPLETED" && (
-                        <PillButton variant="ghost">Review</PillButton>
+                        <PillButton variant="ghost" onClick={() => openScoring(t)} disabled={opening}>Review</PillButton>
                       )}
                     </td>
                   </tr>
                 ))}
                 {!loading && rows.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-[#94a3b8] font-bold">
+                    <td colSpan={8} className="py-12 text-center text-[#94a3b8] font-bold">
                       No tickets.
                     </td>
                   </tr>
                 )}
                 {loading && (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-[#94a3b8] font-bold">
+                    <td colSpan={8} className="py-12 text-center text-[#94a3b8] font-bold">
                       Loading...
                     </td>
                   </tr>
@@ -229,15 +248,16 @@ export const IELTSTeacherGradingQueue = ({
 
       {scoring && (
         <ScoringDrawer
-          ticket={scoring}
+          ticket={scoring.ticket}
+          detail={scoring.detail}
           onClose={() => setScoring(null)}
-          onSubmit={() => submit(scoring)}
+          onSubmit={submit}
         />
       )}
 
       {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-[#10b981] text-white px-5 py-3 rounded-2xl font-extrabold text-sm shadow-2xl flex items-center gap-2">
-          ✅ {toastMsg}
+        <div role="status" className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-[#10b981] text-white px-5 py-3 rounded-2xl font-extrabold text-sm shadow-2xl flex items-center gap-2">
+          {toastMsg}
         </div>
       )}
     </div>

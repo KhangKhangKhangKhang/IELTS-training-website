@@ -648,8 +648,18 @@ function EditPostModal({ post, currentUserId, onCancel, onSaved }) {
       } else if (post.file) {
         fd.append("file", post.file);
       }
-      await updatePostAPI(post.idForumPost, fd);
-      message.success("Đã cập nhật bài viết");
+      const res = await updatePostAPI(post.idForumPost, fd);
+      const modStatus = res?.moderationStatus || res?.data?.moderation?.status;
+      if (modStatus === "auto_approved") {
+        message.success("Đã cập nhật bài viết và được AI duyệt ngay");
+      } else if (modStatus === "auto_rejected") {
+        message.warning(
+          res?.data?.moderation?.explanation ||
+            "Bài viết sau khi sửa chưa đạt tiêu chuẩn kiểm duyệt tự động"
+        );
+      } else {
+        message.info("Đã cập nhật bài viết, đang chờ quản trị viên duyệt");
+      }
       onSaved?.();
     } catch (e) {
       message.error("Không thể cập nhật bài viết");
@@ -823,11 +833,21 @@ function ComposeBox({ threadId, currentUserId, onPosted }) {
       fd.append("idUser", currentUserId);
       fd.append("content", v || "(đính kèm ảnh)");
       if (file) fd.append("file", file);
-      await createPostAPI(fd);
+      const res = await createPostAPI(fd);
+      const modStatus = res?.moderationStatus || res?.data?.moderation?.status;
       setContent("");
       removeFile();
       setShowEmoji(false);
-      message.success("Đã đăng bài, đang chờ duyệt");
+      if (modStatus === "auto_approved") {
+        message.success("Bài viết đã được AI duyệt và hiển thị ngay!");
+      } else if (modStatus === "auto_rejected") {
+        message.warning(
+          res?.data?.moderation?.explanation ||
+            "Bài viết bị từ chối bởi kiểm duyệt tự động"
+        );
+      } else {
+        message.info("Đã đăng bài, đang chờ quản trị viên duyệt");
+      }
       onPosted?.();
     } catch (e) {
       message.error("Không thể đăng bài");
@@ -970,7 +990,7 @@ function CreateThreadModal({ open, onCancel, onCreated, currentUserId }) {
       footer={null}
       width={560}
       centered
-      destroyOnClose
+      destroyOnHidden
       title={
         <div className="flex items-center gap-2.5 py-1">
           <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#6366f1] to-[#4338ca] flex items-center justify-center text-white text-lg">

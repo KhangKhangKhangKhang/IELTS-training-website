@@ -1,7 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { message } from "antd";
+import { useAuth } from "@/context/authContext";
 import { IELTSTeacherGradingQueue } from "@/components/magicpath/ielts-teacher-grading-queue/IELTSTeacherGradingQueue";
-import API from "@/services/axios.custom";
+import {
+  claimTicketAPI,
+  unclaimTicketAPI,
+  getTicketDetailAPI,
+  submitTeacherScoreAPI,
+} from "@/services/apiTeacherQueue";
 import {
   getAllTicketsAdminAPI,
   getTicketStatsAPI,
@@ -14,6 +20,7 @@ import {
  * to what the queue expects.
  */
 const TeacherReviewManager = () => {
+  const { user } = useAuth();
   const [tickets, setTickets] = useState([]);
   const [counts, setCounts] = useState({
     PENDING: 0,
@@ -59,10 +66,11 @@ const TeacherReviewManager = () => {
   }, []);
 
   const handleClaim = async (ticket) => {
+    if (!user?.idUser) throw new Error("No user");
     try {
-      await API.post(`/teacher-review/claim-ticket/${ticket.teacherId ?? "auto"}/${ticket.id}`);
+      await claimTicketAPI(user.idUser, ticket.id);
       message.success("Đã nhận bài");
-      fetchAll();
+      await fetchAll();
     } catch (e) {
       message.error("Nhận bài thất bại");
       throw e;
@@ -70,25 +78,28 @@ const TeacherReviewManager = () => {
   };
 
   const handleUnclaim = async (ticket) => {
+    if (!user?.idUser) throw new Error("No user");
     try {
-      await API.post(`/teacher-review/unclaim-ticket/${ticket.teacherId ?? "auto"}/${ticket.id}`);
+      await unclaimTicketAPI(user.idUser, ticket.id);
       message.success("Đã trả lại bài");
-      fetchAll();
+      await fetchAll();
     } catch (e) {
       message.error("Trả bài thất bại");
       throw e;
     }
   };
 
-  const handleSubmit = async (payload) => {
+  const loadDetail = async (ticket) => {
+    const response = await getTicketDetailAPI(ticket.id);
+    return response?.data ?? response;
+  };
+
+  const handleSubmit = async (ticket, payload) => {
+    if (!user?.idUser) throw new Error("No user");
     try {
-      const { teacherBand, ...rest } = payload || {};
-      await API.patch(`/teacher-review/submit-score/${payload.teacherId ?? "auto"}/${payload.id}`, {
-        teacherBand,
-        ...rest,
-      });
+      await submitTeacherScoreAPI(user.idUser, ticket.id, payload);
       message.success("Đã nộp điểm");
-      fetchAll();
+      await fetchAll();
     } catch (e) {
       message.error("Nộp điểm thất bại");
       throw e;
@@ -102,23 +113,41 @@ const TeacherReviewManager = () => {
       loading={loading}
       onClaim={handleClaim}
       onUnclaim={handleUnclaim}
+      onLoadDetail={loadDetail}
       onSubmit={handleSubmit}
     />
   );
 };
 
 // Map backend ticket shape to what the MagicPath queue expects.
-const normalizeTicket = (t) => ({
-  id: t.idTicket ?? t.id,
-  type: (t.type ?? t.testType ?? "WRITING").toUpperCase(),
-  student: t.student?.nameUser ?? t.studentName ?? t.userName ?? "—",
-  test: t.testResult?.test?.title ?? t.testTitle ?? t.testName ?? "—",
-  aiBand: t.aiBandScore ?? t.aiBand ?? null,
-  teacherBand: t.teacherBandScore ?? t.teacherBand ?? null,
-  status: (t.status ?? "PENDING").toUpperCase(),
-  date: t.createdAt ? new Date(t.createdAt).toLocaleDateString("vi-VN") : "",
-  teacherId: t.idTeacher ?? t.teacher?.idUser,
-  commission: t.commissionAmount ?? t.commission,
-});
+const normalizeTicket = (t) => {
+  const status = (t.status ?? "PENDING").toUpperCase();
+  const dateRaw = t.submittedAt || t.claimedAt || t.createdAt;
+  const aiRaw = t.aiBandScore ?? t.aiBand;
+  const teacherRaw = t.teacherBandScore ?? t.teacherBand;
+  return {
+    id: t.idTicket ?? t.id,
+    type: (t.type ?? t.testType ?? "WRITING").toUpperCase(),
+    student:
+      t.testResult?.user?.nameUser ??
+      t.student?.nameUser ??
+      t.studentName ??
+      t.userName ??
+      "Student",
+    test: t.testResult?.test?.title ?? t.testTitle ?? t.testName ?? "—",
+    aiBand: aiRaw == null ? null : Number(aiRaw),
+    teacherBand: teacherRaw == null ? null : Number(teacherRaw),
+    status,
+    date: dateRaw ? new Date(dateRaw).toLocaleDateString("vi-VN") : "—",
+    teacher:
+      t.teacher?.nameUser?.trim() ||
+      t.teacher?.email?.trim() ||
+      t.teacherName?.trim() ||
+      null,
+    teacherEmail: t.teacher?.email?.trim() || t.teacherEmail?.trim() || null,
+    teacherId: t.idTeacher ?? t.teacher?.idUser ?? null,
+    commission: t.commissionAmount ?? t.commission ?? null,
+  };
+};
 
 export default TeacherReviewManager;

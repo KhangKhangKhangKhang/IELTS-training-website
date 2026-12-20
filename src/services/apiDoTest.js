@@ -33,7 +33,7 @@ export const createManyAnswersAPI = async (idUser, idTestResult, data) => {
 
   pendingSubmitAnswers.set(String(idTestResult), mappedAnswers);
 
-  if (mappedAnswers.length === 0) {
+  if (mappedAnswers.length === 0 && !data?.replace) {
     return {
       message: "No answers to save",
       data: { count: 0 },
@@ -43,10 +43,15 @@ export const createManyAnswersAPI = async (idUser, idTestResult, data) => {
 
   const res = await API.post(
     `/user-answer/save-progress/${idUser}/${idTestResult}`,
-    { answers: mappedAnswers }
+    { answers: mappedAnswers, ...(data?.replace ? { replace: true } : {}) }
   );
 
   return res.data;
+};
+
+export const getExamProgressAPI = async (idTestResult) => {
+  const res = await API.get(`/user-answer/progress/${idTestResult}`);
+  return normalizeEnvelope(res.data, normalizeTestResultDataForLegacy);
 };
 
 export const StartTestAPI = async (idUser, idTest, data) => {
@@ -166,9 +171,10 @@ export const getTestAnswerAPI = async (idTest) => {
   return normalizeEnvelope(res.data, normalizeTestDataForLegacy);
 };
 
-export const getTestResultAndAnswersAPI = async (idTestResult) => {
+export const getTestResultAndAnswersAPI = async (idTestResult, { signal } = {}) => {
   const res = await API.get(
-    `/user-test-result/get-test-result-and-answers/${idTestResult}`
+    `/user-test-result/get-test-result-and-answers/${idTestResult}`,
+    { signal }
   );
 
   return withTopLevelAliases(res.data);

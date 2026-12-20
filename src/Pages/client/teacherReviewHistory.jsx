@@ -176,11 +176,25 @@ const TeacherReviewHistory = () => {
     {
       title: 'Giáo viên',
       key: 'teacher',
-      width: 130,
-      render: (_, record) =>
-        record.teacher?.nameUser || (
-          <span className="text-gray-400">Chưa có</span>
-        ),
+      width: 170,
+      render: (_, record) => {
+        const displayName =
+          record.teacher?.nameUser?.trim() || record.teacher?.email?.trim();
+        if (!displayName) {
+          return <span className="text-gray-400">Chưa có</span>;
+        }
+        return (
+          <div>
+            <div className="font-medium text-slate-800">{displayName}</div>
+            {record.teacher?.email &&
+              record.teacher.email.trim() !== displayName && (
+                <div className="text-xs text-slate-500">
+                  {record.teacher.email}
+                </div>
+              )}
+          </div>
+        );
+      },
     },
     {
       title: 'Ngày yêu cầu',
@@ -216,8 +230,6 @@ const TeacherReviewHistory = () => {
       ),
     },
   ];
-
-  const isWriting = ticketDetail?.type === 'WRITING';
 
   const renderComparison = () => {
     if (!ticketDetail) return null;
@@ -257,7 +269,16 @@ const TeacherReviewHistory = () => {
             </p>
           </div>
           <div className="bg-green-50 p-4 rounded-lg border border-green-200">
-            <h4 className="font-semibold text-green-800 mb-2">👨‍🏫 Điểm GV</h4>
+            <h4 className="font-semibold text-green-800 mb-2">
+              👨‍🏫 Điểm GV
+              {(ticketDetail.teacher?.nameUser?.trim() ||
+                ticketDetail.teacher?.email?.trim()) && (
+                <span className="ml-1.5 text-xs font-normal text-green-700">
+                  ({ticketDetail.teacher?.nameUser?.trim() ||
+                    ticketDetail.teacher?.email?.trim()})
+                </span>
+              )}
+            </h4>
             <p className="text-3xl font-bold text-green-600">
               {ticketDetail.teacherBandScore?.toFixed(1) || 'N/A'}
             </p>

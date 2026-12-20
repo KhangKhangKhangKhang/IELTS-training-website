@@ -1,12 +1,13 @@
 // Pages/client/auth/signUp.jsx
 // UI adapted from MagicPath "IELTS Auth Screens" · Logic/API calls preserved.
 import React, { useState } from "react";
-import { motion } from "framer-motion";
+import { motion as Motion } from "framer-motion";
 import { Eye, EyeOff, Mail, Lock } from "lucide-react";
+import API from "@/services/axios.custom";
 import { signupAPI } from "@/services/apiAuth";
 import { useNavigate } from "react-router";
 import AuthShell from "@/components/auth/AuthShell";
-import { AuthInput, AuthButton } from "@/components/auth/AuthPrimitives";
+import { AuthInput, AuthButton, SocialButton, AuthAlert } from "@/components/auth/AuthPrimitives";
 
 const SignUp = () => {
   const [email, setEmail] = useState("");
@@ -14,31 +15,44 @@ const SignUp = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState("");
   const [agreed, setAgreed] = useState(false);
+  const [formError, setFormError] = useState("");
   const navigate = useNavigate();
+
+  const handleGoogleSignUp = () => {
+    const baseURL = API.defaults.baseURL;
+    window.location.href = `${baseURL}/auth/google/login`;
+  };
 
   const handleSignUp = async (e) => {
     e.preventDefault();
-    if (!email || !password || !confirmPassword) {
-      alert("Vui lòng nhập đầy đủ thông tin");
+    setFormError("");
+    if (!email.trim() || !password || !confirmPassword) {
+      setFormError("Vui lòng nhập đầy đủ email và mật khẩu.");
       return;
     }
     if (password !== confirmPassword) {
-      alert("Mật khẩu không khớp");
+      setFormError("Mật khẩu xác nhận không khớp.");
       return;
     }
     try {
-      const res = await signupAPI({ email, password, confirmPassword });
+      const res = await signupAPI({ email: email.trim(), password, confirmPassword });
       if (res) {
-        navigate("/otp", { state: { email } });
+        navigate("/otp", { state: { email: email.trim() } });
       }
     } catch (error) {
       console.error("Sign up failed:", error);
+      const serverMsg = error?.response?.data?.message;
+      setFormError(
+        typeof serverMsg === "string" && serverMsg.trim()
+          ? serverMsg
+          : "Đăng ký thất bại. Vui lòng kiểm tra lại thông tin."
+      );
     }
   };
 
   return (
     <AuthShell title="Bước 2 · Signup flow" icon="🎉">
-      <motion.div
+      <Motion.div
         initial={{ opacity: 0, x: 20 }}
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.3 }}
@@ -65,7 +79,8 @@ const SignUp = () => {
             </p>
           </div>
 
-          <form onSubmit={handleSignUp} className="space-y-4">
+          <form onSubmit={handleSignUp} className="space-y-4" noValidate>
+            <AuthAlert message={formError} onDismiss={() => setFormError("")} />
             <AuthInput
               label="Email"
               type="email"
@@ -149,6 +164,26 @@ const SignUp = () => {
               🎉 Tạo tài khoản &amp; gửi OTP
             </AuthButton>
 
+            <div className="flex items-center gap-3 my-1">
+              <div className="flex-1 h-px bg-[#e6e6ed]" />
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
+                hoặc đăng ký nhanh bằng
+              </span>
+              <div className="flex-1 h-px bg-[#e6e6ed]" />
+            </div>
+
+            <SocialButton
+              icon={
+                <img
+                  src="https://www.svgrepo.com/show/475656/google-color.svg"
+                  alt="Google"
+                  className="w-4 h-4"
+                />
+              }
+              label="Tiếp tục với Google"
+              onClick={handleGoogleSignUp}
+            />
+
             <div className="text-center text-xs text-[#64748b]">
               Đã có tài khoản?{" "}
               <button
@@ -161,7 +196,7 @@ const SignUp = () => {
             </div>
           </form>
         </div>
-      </motion.div>
+      </Motion.div>
     </AuthShell>
   );
 };

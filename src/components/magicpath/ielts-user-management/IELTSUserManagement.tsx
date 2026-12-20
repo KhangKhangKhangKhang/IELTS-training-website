@@ -19,11 +19,21 @@ type Props = {
   users?: UserRow[];
   loading?: boolean;
   onAddUser?: (data: UserFormData) => void | Promise<void>;
-  onUpdateUser?: (id: number, data: UserFormData) => void | Promise<void>;
-  onDeleteUser?: (id: number) => void | Promise<void>;
-  onToggleActive?: (id: number, next: boolean) => void | Promise<void>;
+  onUpdateUser?: (id: number | string, data: UserFormData) => void | Promise<void>;
+  onDeleteUser?: (id: number | string) => void | Promise<void>;
+  onToggleActive?: (id: number | string, next: boolean) => void | Promise<void>;
 };
-const toneFor = (id: number) => TONES[Math.abs(id) % TONES.length];
+const toneFor = (id: number | string) => {
+  if (typeof id === 'number' && Number.isFinite(id)) {
+    return TONES[Math.abs(id) % TONES.length];
+  }
+  const str = String(id ?? '');
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
+  }
+  return TONES[hash % TONES.length];
+};
 export const IELTSUserManagement = ({
   users: usersProp = [],
   loading = false,
@@ -65,7 +75,7 @@ export const IELTSUserManagement = ({
       console.error('UserModal save failed', e);
     }
   };
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (id: number | string) => {
     if (!onDeleteUser) return;
     if (typeof window !== 'undefined' && !window.confirm('Xóa người dùng này?')) return;
     try {
@@ -120,7 +130,7 @@ export const IELTSUserManagement = ({
           <div className="flex flex-col md:flex-row md:items-center gap-3 mb-4">
             <div className="relative flex-1">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8]">🔍</span>
-              <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Tìm theo tên, email, số điện thoại..." className="w-full pl-9 pr-3 py-2.5 rounded-2xl border-2 border-[#e6e6ed] text-sm font-medium focus:border-[#6366f1] outline-none" />
+              <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Tìm theo tên, email, số điện thoại..." className="w-full pl-9 pr-3 py-2.5 rounded-2xl border-2 border-[#e6e6ed] bg-white text-[#1e1b4b] placeholder:text-[#94a3b8] [color-scheme:light] text-sm font-medium focus:border-[#6366f1] outline-none" />
             </div>
             <div className="flex gap-2 flex-wrap">
               {FILTERS.map(f => <button key={f.key} onClick={() => setFilter(f.key)} className={`px-3.5 py-2 rounded-2xl text-xs font-bold transition-all ${filter === f.key ? 'bg-[#6366f1] text-white shadow-[0_2px_0_#4338ca]' : 'bg-[#f1f1f6] text-[#64748b] hover:bg-[#e6e6ed]'}`}>

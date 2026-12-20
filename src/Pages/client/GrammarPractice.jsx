@@ -3,7 +3,10 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/context/authContext";
 import API from "@/services/axios.custom";
 import { ArrowLeft, Check, X } from "lucide-react";
-import { getGrammarPracticeByTopicAPI } from "@/services/apiGrammar";
+import {
+  getGrammarPracticeByTopicAPI,
+  submitGrammarAnswerAPI,
+} from "@/services/apiGrammar";
 
 const GrammarPractice = () => {
   const navigate = useNavigate();
@@ -17,8 +20,9 @@ const GrammarPractice = () => {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [userAnswer, setUserAnswer] = useState("");
   const [selectedChoice, setSelectedChoice] = useState(null);
-  const [answers, setAnswers] = useState({});
+  const [answers, setAnswers] = useState({}); // { [exerciseId]: { isCorrect, correctAnswer, explanation, srInterval } }
   const [showResult, setShowResult] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [isCompleted, setIsCompleted] = useState(false);
   const [summary, setSummary] = useState(null);
@@ -34,6 +38,8 @@ const GrammarPractice = () => {
         res = await getGrammarPracticeByTopicAPI(topic, 10);
         setExercises(res.data || []);
       } else {
+        // /grammar/practice/random returns exercises with `correct` field
+        // stripped — must submit per-answer via submitGrammarAnswerAPI.
         res = await API.get(`/grammar/practice/random?idUser=${user?.idUser}&count=10`);
         setExercises(res.data?.data || []);
       }
@@ -44,22 +50,49 @@ const GrammarPractice = () => {
     }
   };
 
-  const handleSubmit = () => {
+  // Submit single answer to BE for grading. BE strips correct/answer from
+  // exercise content on delivery so client comparison is not possible.
+  const handleSubmit = async () => {
     const current = exercises[currentIndex];
-    if (!current) return;
+    if (!current || submitting) return;
 
-    let isCorrect = false;
+    setSubmitting(true);
+    try {
+      const answerText = current.type === 'multiple_choice'
+        ? String(selectedChoice ?? '')
+        : userAnswer;
 
-    if (current.type === 'multiple_choice') {
-      isCorrect = selectedChoice === current.content.correct;
-    } else {
-      // For other types, check if user answer matches correct answer (case-insensitive)
-      const correctAnswer = (current.content.correct || current.content.answer || '').toLowerCase().trim();
-      isCorrect = userAnswer.toLowerCase().trim() === correctAnswer;
+      const data = await submitGrammarAnswerAPI(
+        current.idGrammar,
+        current.id,
+        answerText,
+      );
+      const payload = data?.data ?? data;
+      setAnswers((prev) => ({
+        ...prev,
+        [current.id]: {
+          isCorrect: !!payload?.isCorrect,
+          correctAnswer: payload?.correctAnswer ?? '',
+          explanation: payload?.explanation ?? '',
+          srInterval: payload?.srInterval,
+        },
+      }));
+      setShowResult(true);
+    } catch (err) {
+      console.error(err);
+      // Graceful fallback: mark incorrect so user can move on
+      setAnswers((prev) => ({
+        ...prev,
+        [current.id]: {
+          isCorrect: false,
+          correctAnswer: '',
+          explanation: 'Không thể chấm bài. Vui lòng thử lại.',
+        },
+      }));
+      setShowResult(true);
+    } finally {
+      setSubmitting(false);
     }
-
-    setAnswers({ ...answers, [current.id]: isCorrect });
-    setShowResult(true);
   };
 
   const handleNext = () => {
@@ -69,26 +102,17 @@ const GrammarPractice = () => {
       setSelectedChoice(null);
       setShowResult(false);
     } else {
-      submitResults();
+      finishPractice();
     }
   };
 
-  const submitResults = async () => {
-    const answerList = Object.entries(answers).map(([exerciseId, isCorrect]) => ({
-      exerciseId,
-      isCorrect
-    }));
-    try {
-      const res = await API.post('/grammar/practice/submit', {
-        idUser: user?.idUser,
-        answers: answerList
-      });
-      setSummary(res.data?.summary || { correct: 0, total: 0 });
-      setIsCompleted(true);
-    } catch (err) {
-      console.error(err);
-      setIsCompleted(true);
-    }
+  // Summary is computed from per-answer BE results. No bulk submit needed —
+  // each answer was already graded server-side in handleSubmit.
+  const finishPractice = () => {
+    const entries = Object.values(answers);
+    const correct = entries.filter((a) => a.isCorrect).length;
+    setSummary({ correct, total: entries.length });
+    setIsCompleted(true);
   };
 
   if (loading) return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
@@ -169,15 +193,15 @@ const GrammarPractice = () => {
               <p className="text-gray-600 mb-4">Sửa câu sau:</p>
               <p className="text-xl font-medium text-red-600 mb-4 line-through">{current.content.wrong}</p>
               {showResult ? (
-                <div className={`p-4 rounded-xl ${currentAnswer ? 'bg-green-50' : 'bg-red-50'}`}>
-                  {currentAnswer ? (
+                <div className={`p-4 rounded-xl ${currentAnswer?.isCorrect ? 'bg-green-50' : 'bg-red-50'}`}>
+                  {currentAnswer?.isCorrect ? (
                     <p className="text-green-600 font-bold">Đúng!</p>
                   ) : (
                     <div>
                       <p className="text-red-600 font-bold mb-2">Sai!</p>
-                      <p className="text-sm">Đáp án: <span className="font-bold">{current.content.correct}</span></p>
-                      {current.content.explanation && (
-                        <p className="text-xs text-gray-500 mt-1">{current.content.explanation}</p>
+                      <p className="text-sm">Đáp án: <span className="font-bold">{currentAnswer?.correctAnswer}</span></p>
+                      {currentAnswer?.explanation && (
+                        <p className="text-xs text-gray-500 mt-1">{currentAnswer.explanation}</p>
                       )}
                     </div>
                   )}
@@ -188,16 +212,18 @@ const GrammarPractice = () => {
                     type="text"
                     value={userAnswer}
                     onChange={(e) => setUserAnswer(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
+                    onKeyDown={(e) => e.key === 'Enter' && !submitting && handleSubmit()}
                     className="flex-1 p-3 border-2 border-gray-200 rounded-xl focus:border-purple-500 outline-none"
                     placeholder="Nhập câu đúng..."
                     autoFocus
+                    disabled={submitting}
                   />
                   <button
                     onClick={handleSubmit}
-                    className="px-6 py-3 bg-purple-600 text-white rounded-xl hover:bg-purple-700"
+                    disabled={submitting || !userAnswer}
+                    className="px-6 py-3 bg-purple-600 text-white rounded-xl hover:bg-purple-700 disabled:opacity-50"
                   >
-                    Kiểm tra
+                    {submitting ? '...' : 'Kiểm tra'}
                   </button>
                 </div>
               )}
@@ -215,13 +241,16 @@ const GrammarPractice = () => {
                 <p className="text-xs text-gray-400 mb-2">Gợi ý: {current.content.hint}</p>
               )}
               {showResult ? (
-                <div className={`p-4 rounded-xl ${currentAnswer ? 'bg-green-50' : 'bg-red-50'}`}>
-                  {currentAnswer ? (
+                <div className={`p-4 rounded-xl ${currentAnswer?.isCorrect ? 'bg-green-50' : 'bg-red-50'}`}>
+                  {currentAnswer?.isCorrect ? (
                     <p className="text-green-600 font-bold">Đúng!</p>
                   ) : (
                     <div>
                       <p className="text-red-600 font-bold mb-2">Sai!</p>
-                      <p className="text-sm">Đáp án: <span className="font-bold">{current.content.answer}</span></p>
+                      <p className="text-sm">Đáp án: <span className="font-bold">{currentAnswer?.correctAnswer}</span></p>
+                      {currentAnswer?.explanation && (
+                        <p className="text-xs text-gray-500 mt-1">{currentAnswer.explanation}</p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -231,16 +260,18 @@ const GrammarPractice = () => {
                     type="text"
                     value={userAnswer}
                     onChange={(e) => setUserAnswer(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
+                    onKeyDown={(e) => e.key === 'Enter' && !submitting && handleSubmit()}
                     className="flex-1 p-3 border-2 border-gray-200 rounded-xl focus:border-purple-500 outline-none"
                     placeholder="Nhập từ..."
                     autoFocus
+                    disabled={submitting}
                   />
                   <button
                     onClick={handleSubmit}
-                    className="px-6 py-3 bg-purple-600 text-white rounded-xl hover:bg-purple-700"
+                    disabled={submitting || !userAnswer}
+                    className="px-6 py-3 bg-purple-600 text-white rounded-xl hover:bg-purple-700 disabled:opacity-50"
                   >
-                    Kiểm tra
+                    {submitting ? '...' : 'Kiểm tra'}
                   </button>
                 </div>
               )}
@@ -254,13 +285,13 @@ const GrammarPractice = () => {
               <p className="text-lg mb-2">{current.content.prompt}</p>
               <p className="text-sm text-purple-600 mb-4">{current.content.instruction}</p>
               {showResult ? (
-                <div className={`p-4 rounded-xl ${currentAnswer ? 'bg-green-50' : 'bg-red-50'}`}>
-                  {currentAnswer ? (
+                <div className={`p-4 rounded-xl ${currentAnswer?.isCorrect ? 'bg-green-50' : 'bg-red-50'}`}>
+                  {currentAnswer?.isCorrect ? (
                     <p className="text-green-600 font-bold">Đúng!</p>
                   ) : (
                     <div>
                       <p className="text-red-600 font-bold mb-2">Sai!</p>
-                      <p className="text-sm">Đáp án: <span className="font-bold">{current.content.correct}</span></p>
+                      <p className="text-sm">Đáp án: <span className="font-bold">{currentAnswer?.correctAnswer}</span></p>
                     </div>
                   )}
                 </div>
@@ -270,16 +301,18 @@ const GrammarPractice = () => {
                     type="text"
                     value={userAnswer}
                     onChange={(e) => setUserAnswer(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
+                    onKeyDown={(e) => e.key === 'Enter' && !submitting && handleSubmit()}
                     className="flex-1 p-3 border-2 border-gray-200 rounded-xl focus:border-purple-500 outline-none"
                     placeholder="Nhập câu..."
                     autoFocus
+                    disabled={submitting}
                   />
                   <button
                     onClick={handleSubmit}
-                    className="px-6 py-3 bg-purple-600 text-white rounded-xl hover:bg-purple-700"
+                    disabled={submitting || !userAnswer}
+                    className="px-6 py-3 bg-purple-600 text-white rounded-xl hover:bg-purple-700 disabled:opacity-50"
                   >
-                    Kiểm tra
+                    {submitting ? '...' : 'Kiểm tra'}
                   </button>
                 </div>
               )}
@@ -294,9 +327,14 @@ const GrammarPractice = () => {
                 {current.content.options?.map((option, idx) => {
                   let buttonClass = 'bg-slate-100 hover:bg-slate-200 border-slate-200';
                   if (showResult) {
-                    if (idx === current.content.correct) {
+                    // BE returns correctAnswer as the text of the right option;
+                    // mark the option that matches it as green. The picked
+                    // option (if any) shows red if wrong.
+                    const isThisCorrect = option === currentAnswer?.correctAnswer;
+                    const isPicked = selectedChoice === idx;
+                    if (isThisCorrect) {
                       buttonClass = 'bg-green-100 border-green-500 text-green-700';
-                    } else if (idx === selectedChoice && idx !== current.content.correct) {
+                    } else if (isPicked && !isThisCorrect) {
                       buttonClass = 'bg-red-100 border-red-500 text-red-700';
                     }
                   } else if (selectedChoice === idx) {
@@ -307,13 +345,13 @@ const GrammarPractice = () => {
                     <button
                       key={idx}
                       onClick={() => {
-                        if (!showResult) {
+                        if (!showResult && !submitting) {
                           setSelectedChoice(idx);
-                          setUserAnswer(option);
+                          setUserAnswer(String(idx));
                         }
                       }}
                       className={`w-full p-3 rounded-xl border-2 text-left ${buttonClass}`}
-                      disabled={showResult}
+                      disabled={showResult || submitting}
                     >
                       {option}
                     </button>
@@ -321,11 +359,16 @@ const GrammarPractice = () => {
                 })}
               </div>
               {showResult && (
-                <div className={`mt-4 p-3 rounded-xl ${currentAnswer ? 'bg-green-50' : 'bg-red-50'}`}>
-                  {currentAnswer ? (
+                <div className={`mt-4 p-3 rounded-xl ${currentAnswer?.isCorrect ? 'bg-green-50' : 'bg-red-50'}`}>
+                  {currentAnswer?.isCorrect ? (
                     <p className="text-green-600 font-bold">Đúng!</p>
                   ) : (
-                    <p className="text-red-600">Sai!</p>
+                    <div>
+                      <p className="text-red-600 font-bold">Sai!</p>
+                      {currentAnswer?.correctAnswer && (
+                        <p className="text-sm">Đáp án: <span className="font-bold">{currentAnswer.correctAnswer}</span></p>
+                      )}
+                    </div>
                   )}
                 </div>
               )}
@@ -338,10 +381,10 @@ const GrammarPractice = () => {
           {!showResult ? (
             <button
               onClick={handleSubmit}
-              disabled={current.type === 'multiple_choice' ? !selectedChoice : !userAnswer}
+              disabled={submitting || (current.type === 'multiple_choice' ? selectedChoice === null : !userAnswer)}
               className="flex-1 py-3 bg-purple-600 text-white rounded-xl hover:bg-purple-700 disabled:opacity-50"
             >
-              Kiểm tra
+              {submitting ? 'Đang chấm...' : 'Kiểm tra'}
             </button>
           ) : (
             <button

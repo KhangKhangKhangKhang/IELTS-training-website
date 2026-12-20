@@ -1,5 +1,5 @@
 import API from "./axios.custom";
-import { cachedFetch } from "./cacheService";
+import { cachedFetch, invalidateCache } from "./cacheService";
 export const userProfileAPI = async (id) => {
   return cachedFetch(`profile:${id}`, async () => {
     const res = await API.get(`/users/get-one/${id}`);
@@ -23,6 +23,7 @@ export const updateUserAPI = async (id, data) => {
   const res = await API.patch(`/users/update-user/${id}`, data, {
     headers: { "Content-Type": "multipart/form-data" },
   });
+  invalidateCache(`profile:${id}`);
   return res.data;
 };
 

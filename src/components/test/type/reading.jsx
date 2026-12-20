@@ -9,6 +9,7 @@ import {
   MenuUnfoldOutlined,
 } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
+import { examDurationSeconds } from "@/lib/examAttempt";
 import QuestionRenderer from "../Detail/QuestionRenderer";
 import SimpleResultModal from "../SimpleResultModal";
 import TestNavigationPanel from "../TestNavigationPanel";
@@ -96,7 +97,9 @@ const Reading = ({ idTest, initialTestResult, duration, previewMode = false }) =
   const [bandScore, setBandScore] = useState(
     initialTestResult?.band_score || null
   );
-  const [timeLeft, setTimeLeft] = useState((duration || 60) * 60);
+  const [timeLeft, setTimeLeft] = useState(() =>
+    examDurationSeconds({ duration }, 60)
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingRef = useRef(false);
 
@@ -680,7 +683,10 @@ const Reading = ({ idTest, initialTestResult, duration, previewMode = false }) =
 
             {isPartLoading && !cachedPart && (
               <div className="absolute inset-0 z-50 bg-slate-900/80 flex items-center justify-center rounded-xl backdrop-blur-sm">
-                <Spin tip="Đang tải nội dung..." size="large" />
+                <div className="flex flex-col items-center gap-2">
+                  <Spin size="large" />
+                  <span className="text-xs font-semibold text-slate-500">Đang tải nội dung...</span>
+                </div>
               </div>
             )}
             {/* Passage Panel */}

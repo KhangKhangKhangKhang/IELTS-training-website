@@ -18,7 +18,7 @@ import { useAuth } from "@/context/authContext";
 import { useLocation } from "react-router-dom";
 
 const ChatBotWidget = () => {
-  const { user, accessToken } = useAuth();
+  const { user } = useAuth();
   const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -47,8 +47,10 @@ const ChatBotWidget = () => {
   const [loading, setLoading] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
 
-  // Polling ref: poll history sau khi gửi để bắt reply thật từ worker
+  // Polling refs: poll history sau khi gửi để bắt reply thật từ worker
   const pollRef = useRef(null);
+  const activePlaceholderIdRef = useRef(null);
+  const pollInFlightRef = useRef(false);
 
   // Ẩn chatbot khi đang làm bài test
   const isOnTestPage = location.pathname.includes("/doTest");
@@ -66,12 +68,13 @@ const ChatBotWidget = () => {
       clearInterval(pollRef.current);
       pollRef.current = null;
     }
+    pollInFlightRef.current = false;
   };
 
   const loadChatHistory = async () => {
     if (!user?.idUser) return;
     try {
-      const res = await chatHistory(user.idUser, accessToken);
+      const res = await chatHistory(user.idUser);
       if (Array.isArray(res.messages) && res.messages.length > 0) {
         const mapped = res.messages.map((m, idx) => ({
           id: `hist-${idx}-${m.time || ""}`,
@@ -88,9 +91,12 @@ const ChatBotWidget = () => {
 
   const handleClear = async () => {
     if (!user?.idUser) return;
+    activePlaceholderIdRef.current = null;
     stopPolling();
+    setLoading(false);
+    setIsTyping(false);
     try {
-      await clearHistory(user.idUser, accessToken);
+      await clearHistory(user.idUser);
       setMessages([
         {
           id: `welcome-clear-${Date.now()}`,
@@ -107,10 +113,8 @@ const ChatBotWidget = () => {
   // Cleanup polling khi unmount
   useEffect(() => {
     return () => {
-      if (pollRef.current) {
-        clearInterval(pollRef.current);
-        pollRef.current = null;
-      }
+      activePlaceholderIdRef.current = null;
+      stopPolling();
     };
   }, []);
 
@@ -118,17 +122,24 @@ const ChatBotWidget = () => {
   // Khi tìm thấy bot message mới (sau message "user" cuối cùng), thay thế placeholder.
   const startPollingForReply = (placeholderId, sentUserText) => {
     stopPolling();
+    activePlaceholderIdRef.current = placeholderId;
     const startTime = Date.now();
     const TIMEOUT_MS = 60000; // 60s timeout
-    const placeholderIdRef = placeholderId; // capture
+    const normalizedSentText = sentUserText.trim();
 
     pollRef.current = setInterval(async () => {
+      if (activePlaceholderIdRef.current !== placeholderId) {
+        stopPolling();
+        return;
+      }
+
       // Timeout guard
       if (Date.now() - startTime > TIMEOUT_MS) {
+        activePlaceholderIdRef.current = null;
         stopPolling();
         setMessages((prev) =>
           prev.map((m) =>
-            m.id === placeholderIdRef
+            m.id === placeholderId
               ? { ...m, text: "Hết thời gian chờ. Vui lòng thử lại.", isPlaceholder: false }
               : m
           )
@@ -138,57 +149,62 @@ const ChatBotWidget = () => {
         return;
       }
 
+      if (pollInFlightRef.current) return;
+      pollInFlightRef.current = true;
+
       try {
-        const res = await chatHistory(user.idUser, accessToken);
+        const res = await chatHistory(user.idUser);
+        if (activePlaceholderIdRef.current !== placeholderId) return;
         if (!Array.isArray(res.messages)) return;
 
-        // Tìm message user cuối trong BE
-        const lastUserInBE = [...res.messages].reverse().find((m) => m.sender === "user");
+        // Tìm vị trí tin nhắn user cuối cùng trong BE
+        let lastUserIdx = -1;
+        for (let i = res.messages.length - 1; i >= 0; i -= 1) {
+          if (res.messages[i]?.sender === "user") {
+            lastUserIdx = i;
+            break;
+          }
+        }
+        const lastUserInBE = lastUserIdx >= 0 ? res.messages[lastUserIdx] : null;
 
         // Nếu tin nhắn user cuối ở BE chưa phải tin nhắn mình vừa gửi → race condition, chờ
-        if (!lastUserInBE || lastUserInBE.message !== sentUserText) {
+        if (!lastUserInBE || (lastUserInBE.message || "").trim() !== normalizedSentText) {
           return;
         }
 
-        // Tìm message bot cuối trong BE
-        const lastBotInBE = [...res.messages].reverse().find((m) => m.sender === "bot");
+        // Chỉ lấy tin nhắn bot xuất hiện SAU tin nhắn user vừa gửi (tránh lấy lại reply cũ ở câu #2+)
+        const lastBotInBE = res.messages
+          .slice(lastUserIdx + 1)
+          .find((m) => m.sender === "bot");
 
         if (!lastBotInBE) {
           // Worker chưa reply, tiếp tục poll
           return;
         }
 
-        // Đã có bot reply từ worker → thay thế placeholder bằng nội dung thật.
-        // Dùng functional updater để tránh stale closure.
-        let replaced = false;
-        setMessages((prev) => {
-          if (prev.some((m) => m.id === placeholderIdRef && m.isPlaceholder)) {
-            replaced = true;
-            return prev.map((m) =>
-              m.id === placeholderIdRef
-                ? {
-                    id: placeholderIdRef,
-                    sender: "bot",
-                    text: lastBotInBE.message,
-                    timestamp: new Date(),
-                    isPlaceholder: false,
-                  }
-                : m
-            );
-          }
-          return prev;
-        });
-
-        if (replaced) {
-          stopPolling();
-          setLoading(false);
-          setIsTyping(false);
-        } else {
-          // Placeholder đã được thay thế rồi (timeout/error path) → stop poll
-          stopPolling();
-        }
+        // Đã có bot reply từ worker → dừng poll và cập nhật state trực tiếp
+        // (không dựa vào side-effect bên trong setMessages updater do React 19 automatic batching).
+        activePlaceholderIdRef.current = null;
+        stopPolling();
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === placeholderId
+              ? {
+                  id: placeholderId,
+                  sender: "bot",
+                  text: lastBotInBE.message,
+                  timestamp: new Date(),
+                  isPlaceholder: false,
+                }
+              : m
+          )
+        );
+        setLoading(false);
+        setIsTyping(false);
       } catch (err) {
         console.error("Lỗi polling:", err);
+      } finally {
+        pollInFlightRef.current = false;
       }
     }, 2000); // Poll mỗi 2s
   };
@@ -212,19 +228,18 @@ const ChatBotWidget = () => {
     setLoading(true);
 
     try {
-      await sendChat(
-        { idUser: user.idUser, message: userText },
-        accessToken
-      );
+      await sendChat({ idUser: user.idUser, message: userText });
       // Bắt đầu poll để chờ bot reply thật từ worker
       startPollingForReply(placeholderId, userText);
     } catch (err) {
       // Network/API error → hiển thị lỗi luôn, không poll
+      activePlaceholderIdRef.current = null;
       stopPolling();
       setMessages((prev) =>
         prev.map((m) =>
           m.id === placeholderId
             ? {
+                id: placeholderId,
                 sender: "bot",
                 text: "Lỗi kết nối 😢 Vui lòng thử lại.",
                 timestamp: new Date(),
@@ -279,6 +294,9 @@ const ChatBotWidget = () => {
       {/* NÚT CHAT FLOATING */}
       <motion.button
         key={isRightSide ? "right-btn" : "left-btn"} // Reset component để tránh lỗi vị trí
+        type="button"
+        aria-label={isOpen ? "Đóng trợ lý AI IELTS" : "Mở trợ lý AI IELTS"}
+        aria-expanded={isOpen}
         drag="x" // Chỉ kéo ngang
         dragConstraints={{ left: 0, right: 0 }}
         dragElastic={0.2}
@@ -433,15 +451,101 @@ const ChatBotWidget = () => {
                           : "bg-white text-gray-800 rounded-2xl rounded-tl-none border border-gray-100"
                           }`}
                       >
-                        {/* --- SỬA LỖI Ở ĐÂY --- */}
-                        {/* Đưa className ra thẻ div bọc ngoài, không để trong ReactMarkdown */}
-                        <div
-                          className={`prose prose-sm max-w-none break-words ${msg.sender === "user" ? "prose-invert" : ""
-                            }`}
-                        >
-                          <ReactMarkdown>{msg.text}</ReactMarkdown>
+                        <div className="text-sm leading-relaxed break-words">
+                          <ReactMarkdown
+                            components={{
+                              p: ({ children }) => (
+                                <p className="mb-2 last:mb-0 leading-relaxed">{children}</p>
+                              ),
+                              h1: ({ children }) => (
+                                <h1 className={`text-base font-extrabold mt-2.5 mb-1.5 first:mt-0 ${msg.sender === "user" ? "text-white" : "text-[#1e1b4b]"}`}>
+                                  {children}
+                                </h1>
+                              ),
+                              h2: ({ children }) => (
+                                <h2 className={`text-[15px] font-extrabold mt-2.5 mb-1 first:mt-0 ${msg.sender === "user" ? "text-white" : "text-[#1e1b4b]"}`}>
+                                  {children}
+                                </h2>
+                              ),
+                              h3: ({ children }) => (
+                                <h3 className={`text-sm font-extrabold mt-2 mb-1 first:mt-0 ${msg.sender === "user" ? "text-white" : "text-[#4338ca]"}`}>
+                                  {children}
+                                </h3>
+                              ),
+                              ul: ({ children }) => (
+                                <ul className="list-disc pl-5 my-1.5 space-y-1">{children}</ul>
+                              ),
+                              ol: ({ children }) => (
+                                <ol className="list-decimal pl-5 my-1.5 space-y-1">{children}</ol>
+                              ),
+                              li: ({ children }) => (
+                                <li className="leading-relaxed">{children}</li>
+                              ),
+                              strong: ({ children }) => (
+                                <strong className={`font-extrabold ${msg.sender === "user" ? "text-white" : "text-[#1e1b4b]"}`}>
+                                  {children}
+                                </strong>
+                              ),
+                              em: ({ children }) => <em className="italic">{children}</em>,
+                              blockquote: ({ children }) => (
+                                <blockquote
+                                  className={`border-l-4 pl-3 py-1 my-2 rounded-r-lg text-xs italic ${
+                                    msg.sender === "user"
+                                      ? "border-white/60 bg-white/10 text-white/95"
+                                      : "border-[#6366f1] bg-[#eef2ff] text-[#334155]"
+                                  }`}
+                                >
+                                  {children}
+                                </blockquote>
+                              ),
+                              code: ({ inline, className, children, ...props }) => {
+                                const isBlock = !inline && (className || String(children).includes("\n"));
+                                if (isBlock) {
+                                  return (
+                                    <pre className="my-2 p-2.5 rounded-xl bg-slate-900 text-slate-100 text-xs font-mono overflow-x-auto leading-relaxed">
+                                      <code {...props}>{children}</code>
+                                    </pre>
+                                  );
+                                }
+                                return (
+                                  <code
+                                    className={`px-1.5 py-0.5 rounded-md text-xs font-mono ${
+                                      msg.sender === "user"
+                                        ? "bg-white/20 text-white"
+                                        : "bg-[#eef2ff] text-[#4338ca]"
+                                    }`}
+                                    {...props}
+                                  >
+                                    {children}
+                                  </code>
+                                );
+                              },
+                              a: ({ href, children }) => (
+                                <a
+                                  href={href}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className={`underline font-semibold ${
+                                    msg.sender === "user"
+                                      ? "text-white hover:text-blue-100"
+                                      : "text-[#4338ca] hover:text-[#6366f1]"
+                                  }`}
+                                >
+                                  {children}
+                                </a>
+                              ),
+                              hr: () => (
+                                <hr
+                                  className={`my-2.5 border-t ${
+                                    msg.sender === "user" ? "border-white/25" : "border-slate-200"
+                                  }`}
+                                />
+                              ),
+                            }}
+                          >
+                            {msg.text}
+                          </ReactMarkdown>
                         </div>
-                        {/* ------------------- */}
                       </div>
                     </div>
                   </motion.div>

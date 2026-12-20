@@ -14,6 +14,7 @@ import {
 } from "@/services/apiTeacherReview";
 
 import { useAuth } from "@/context/authContext";
+import { examDurationSeconds } from "@/lib/examAttempt";
 import { cn } from "@/lib/utils";
 
 // UI Libraries
@@ -200,7 +201,9 @@ const Writing = ({ idTest, duration, initialTestResult }) => {
   const [tasks, setTasks] = useState([]);
   const [answers, setAnswers] = useState({});
   const [currentTask, setCurrentTask] = useState(null);
-  const [timeLeft, setTimeLeft] = useState(duration * 60);
+  const [timeLeft, setTimeLeft] = useState(() =>
+    examDurationSeconds({ duration }, 60)
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Navigation state
@@ -269,7 +272,7 @@ const Writing = ({ idTest, duration, initialTestResult }) => {
         }
       } catch (err) {
         console.error("Error fetching writing tasks:", err);
-        alert("Failed to load writing tasks. Please try again.");
+        message.error("Không tải được đề Writing. Vui lòng thử lại.");
       } finally {
         setIsLoadingTasks(false);
       }
@@ -352,10 +355,10 @@ const Writing = ({ idTest, duration, initialTestResult }) => {
 
   const handleSubmit = async (isAutoSubmit = false) => {
     if (isSubmitting || isLoadingTasks) return;
-    if (!user?.idUser) return alert("User information not found!");
-    if (tasks.length === 0) return alert("No tasks to submit!");
+    if (!user?.idUser) return message.error("Không tìm thấy thông tin người dùng!");
+    if (tasks.length === 0) return message.warning("Không có đề bài để nộp!");
     if (!initialTestResult?.idTestResult) {
-      return alert("Test result ID not found!");
+      return message.error("Không tìm thấy mã lượt làm bài!");
     }
 
     if (!isAutoSubmit) {
@@ -397,12 +400,12 @@ const Writing = ({ idTest, duration, initialTestResult }) => {
         setSubmissionResults(submissionResults);
         setResultModalOpen(true);
       } else {
-        alert("Test submitted successfully!");
+        message.success("Nộp bài thành công!");
         navigate("/");
       }
     } catch (err) {
       console.error(err);
-      alert("Error submitting your writing. Please try again.");
+      message.error("Nộp bài Writing thất bại. Vui lòng thử lại.");
     } finally {
       setIsSubmitting(false);
       setIsLoadingResults(false);

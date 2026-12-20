@@ -6,9 +6,10 @@ export const sendChat = async (data) => {
 };
 
 export const chatHistory = async (userId, token) => {
-  const res = await API.get(`/chat-bot/history/${userId}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const config = token
+    ? { headers: { Authorization: `Bearer ${token}` } }
+    : undefined;
+  const res = await API.get(`/chat-bot/history/${userId}`, config);
   return res.data;
 };
 

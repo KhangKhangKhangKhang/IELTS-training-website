@@ -6,6 +6,9 @@ export type UserRow = {
   email: string;
   phone: string;
   role: 'ADMIN' | 'GIAOVIEN' | 'USER';
+  gender?: 'Male' | 'Female';
+  level?: 'Low' | 'Mid' | 'High' | 'Great';
+  accountType?: 'LOCAL' | 'GOOGLE';
   tone?: string;
   active: boolean;
 };
@@ -45,9 +48,9 @@ export function UserModal({
   const [email, setEmail] = useState(initial?.email ?? '');
   const [phone, setPhone] = useState(initial?.phone ?? '');
   const [role, setRole] = useState<UserRow['role']>(initial?.role ?? 'USER');
-  const [gender, setGender] = useState<UserFormData['gender']>('Male');
-  const [level, setLevel] = useState<UserFormData['level']>('Mid');
-  const [accountType, setAccountType] = useState<UserFormData['accountType']>('LOCAL');
+  const [gender, setGender] = useState<UserFormData['gender']>(initial?.gender ?? 'Male');
+  const [level, setLevel] = useState<UserFormData['level']>(initial?.level ?? 'Mid');
+  const [accountType, setAccountType] = useState<UserFormData['accountType']>(initial?.accountType ?? 'LOCAL');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState<string | null>(null);

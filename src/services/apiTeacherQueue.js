@@ -62,8 +62,9 @@ export const getTicketDetailAPI = async (idTicket) => {
   return res.data;
 };
 
-export const getTeacherEarningsAPI = async (idTeacher) => {
-  const res = await API.get(`/teacher-review/earnings/${idTeacher}`);
+export const getTeacherEarningsAPI = async (idTeacher, month) => {
+  const params = month ? { month } : undefined;
+  const res = await API.get(`/teacher-review/earnings/${idTeacher}`, { params });
   return res.data;
 };
 

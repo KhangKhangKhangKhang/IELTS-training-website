@@ -19,6 +19,9 @@ import {
   getDashboardTopPerformersAPI,
   getRecentSubmissionsAPI,
 } from "@/services/apiTeacherDashboard";
+import { getTeacherEarningsAPI } from "@/services/apiTeacherQueue";
+import { formatMonthLabel, formatVnd } from "@/lib/teacherEarnings";
+import TeacherEarningsSection from "./TeacherEarningsSection";
 import StackedButton from "@/components/ui/StackedButton";
 
 /* ----------------------------- Helpers ----------------------------- */
@@ -106,16 +109,16 @@ const StatCard = ({ label, value, subtitle, subtitleClass, icon, circle, trend, 
         <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#94a3b8] leading-tight">
           {label}
         </div>
-        <div className="flex items-baseline gap-2 mt-1">
-          <span
-            className="text-3xl font-black text-[#1e1b4b] leading-none tabular-nums"
+        <div className="mt-1 space-y-0.5">
+          <div
+            className="text-2xl font-black text-[#1e1b4b] leading-tight tabular-nums truncate"
             style={FONT_HEAD}
           >
             {isLoading ? "—" : value}
-          </span>
-          <span className={`text-[12px] font-semibold ${subtitleClass} truncate`}>
+          </div>
+          <div className={`text-[12px] font-semibold ${subtitleClass} truncate`}>
             {subtitle}
-          </span>
+          </div>
         </div>
       </div>
       <div
@@ -137,13 +140,18 @@ const StatCard = ({ label, value, subtitle, subtitleClass, icon, circle, trend, 
 const Avatar = ({ name, avatar, color, size = 10 }) => {
   const initial = (name || "?").trim().charAt(0).toUpperCase();
   const dim = `${size === 9 ? 2.25 : size === 12 ? 3 : 2.5}rem`;
+  const isImageUrl = typeof avatar === "string" && /^(https?:\/\/|\/|data:image\/)/i.test(avatar.trim());
   return (
     <div
-      className={`${color || "bg-[#6366f1]"} text-white flex items-center justify-center text-base flex-none shadow-sm rounded-full`}
+      className={`${color || "bg-[#6366f1]"} text-white flex items-center justify-center text-base flex-none shadow-sm rounded-full overflow-hidden`}
       style={{ width: dim, height: dim }}
       aria-hidden="true"
     >
-      {avatar || initial}
+      {isImageUrl ? (
+        <img src={avatar} alt={name || "Avatar"} className="w-full h-full object-cover" />
+      ) : (
+        avatar || initial
+      )}
     </div>
   );
 };
@@ -170,6 +178,14 @@ const TeacherDashboard = () => {
   const [topPerformers, setTopPerformers] = useState([]);
   const [topStreaks, setTopStreaks] = useState([]);
   const [submissions, setSubmissions] = useState([]);
+  const [earnings, setEarnings] = useState(null);
+  const [selectedMonth, setSelectedMonth] = useState(() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    return `${y}-${m}`;
+  });
+  const [earningsLoading, setEarningsLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -196,7 +212,7 @@ const TeacherDashboard = () => {
       } catch (err) {
         if (!isMounted) return;
         console.error(err);
-        setError("Failed to load dashboard data. Please try again later.");
+        setError("Không thể tải dữ liệu bảng điều khiển. Vui lòng thử lại sau.");
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -206,6 +222,33 @@ const TeacherDashboard = () => {
       isMounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!user?.idUser) return undefined;
+    let cancelled = false;
+    const loadEarnings = async () => {
+      setEarningsLoading(true);
+      try {
+        const res = await getTeacherEarningsAPI(user.idUser, selectedMonth);
+        if (cancelled) return;
+        const payload = res?.data ?? res ?? null;
+        setEarnings(payload);
+        if (payload?.selectedMonth && payload.selectedMonth !== selectedMonth) {
+          setSelectedMonth(payload.selectedMonth);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.error("Failed to load teacher earnings:", err);
+        }
+      } finally {
+        if (!cancelled) setEarningsLoading(false);
+      }
+    };
+    loadEarnings();
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.idUser, selectedMonth]);
 
   const userName = useMemo(
     () => user?.fullName || user?.nameUser || "Teacher",
@@ -238,10 +281,10 @@ const TeacherDashboard = () => {
   // Radar chart (inline SVG, canvas v2 style)
   const radarAxes = useMemo(
     () => [
-      { label: "Nghe", value: Number(skills.LISTENING) || 0, fullMark: 9 },
-      { label: "Reading", value: Number(skills.READING) || 0, fullMark: 9 },
-      { label: "Writing", value: Number(skills.WRITING) || 0, fullMark: 9 },
-      { label: "Speaking", value: Number(skills.SPEAKING) || 0, fullMark: 9 },
+      { label: "Listening", value: Number(skills.LISTENING) || 0, count: skills.counts?.LISTENING ?? 0, fullMark: 9 },
+      { label: "Reading", value: Number(skills.READING) || 0, count: skills.counts?.READING ?? 0, fullMark: 9 },
+      { label: "Writing", value: Number(skills.WRITING) || 0, count: skills.counts?.WRITING ?? 0, fullMark: 9 },
+      { label: "Speaking", value: Number(skills.SPEAKING) || 0, count: skills.counts?.SPEAKING ?? 0, fullMark: 9 },
     ],
     [skills],
   );
@@ -273,24 +316,30 @@ const TeacherDashboard = () => {
     setQueuePage(1);
   }, [activeFilter]);
 
-  // Quick actions
+  // Quick actions (chỉ gồm các chức năng dành cho Giáo viên, không cho xem danh sách user)
   const quickActions = [
-    { icon: "📝", label: "Create test", hint: "Compose new test", to: "../testManager/testCreate" },
-    { icon: "📊", label: "Report", hint: "Analytics", to: "../forum" },
-    { icon: "✉️", label: "Invite students", hint: "Add students", to: "../userList" },
-    { icon: "💬", label: "Forum", hint: "Moderate", to: "../moderation" },
+    { icon: "📋", label: "Chấm bài chờ duyệt", hint: "Writing & Speaking", to: "/teacher/teacher-review" },
+    { icon: "📝", label: "Tạo đề thi mới", hint: "Soạn đề / Import PDF", to: "/teacher/testManager/testCreate" },
+    { icon: "🗂️", label: "Quản lý kho đề", hint: "Chỉnh sửa bộ đề", to: "/teacher/testManager" },
+    { icon: "📘", label: "Bài học Ngữ pháp", hint: "Lý thuyết & bài tập", to: "/teacher/grammar" },
+    { icon: "📚", label: "Kho từ vựng", hint: "Từ vựng & bài Cloze", to: "/teacher/vocabulary" },
+    { icon: "🛡️", label: "Kiểm duyệt diễn đàn", hint: "Duyệt bài thảo luận", to: "/teacher/moderation" },
   ];
 
-  // Top performers with rank + growth placeholder
+  // Top performers with rank + preserved backend fields
   const topPerformersRanked = useMemo(
     () =>
       topPerformers.slice(0, 5).map((s, i) => ({
         rank: i + 1,
-        name: s.nameUser,
+        idUser: s.idUser || `top-${i}`,
+        nameUser: s.nameUser || s.name || "Unknown",
+        name: s.nameUser || s.name || "Unknown",
         avatar: s.avatar,
         avatarColor: AVATAR_PALETTE[i % AVATAR_PALETTE.length],
+        totalTestsTaken: Number(s.totalTestsTaken) || 0,
+        averageBandScore: Number(s.averageBandScore) || 0,
         band: Number(s.averageBandScore) || 0,
-        growth: 0, // not in API; UI can still show neutral badge
+        growth: 0,
       })),
     [topPerformers],
   );
@@ -337,7 +386,7 @@ const TeacherDashboard = () => {
             <StackedButton
               tone="indigo"
               size="md"
-              onClick={() => navigate("../testManager/testCreate")}
+              onClick={() => navigate("/teacher/testManager/testCreate")}
             >
               + Create new test
             </StackedButton>
@@ -350,27 +399,35 @@ const TeacherDashboard = () => {
           </div>
         )}
 
-        {/* Stat strip */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {/* Stat strip (4 KPIs including lifetime & monthly teacher earnings) */}
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <StatCard
-            label="Total students"
-            value={overview.totalStudents.toLocaleString("vi-VN")}
-            subtitle="currently enrolled"
-            subtitleClass="text-[#64748b]"
-            icon="👥"
-            circle="bg-indigo-50 text-[#6366f1]"
-            trend="up"
-            isLoading={loading}
+            label="Tổng thu nhập từ app"
+            value={formatVnd(earnings?.totalEarnings)}
+            subtitle={`${earnings?.completedCount ?? 0} bài đã chấm`}
+            subtitleClass="text-emerald-600"
+            icon="💰"
+            circle="bg-emerald-50 text-emerald-600"
+            trend={(earnings?.totalEarnings ?? 0) > 0 ? "up" : "flat"}
+            isLoading={earningsLoading && !earnings}
           />
           <StatCard
-            label="Graded lessons this week"
+            label={`Thu nhập ${formatMonthLabel(selectedMonth)}`}
+            value={formatVnd(earnings?.selectedMonthStats?.earnings)}
+            subtitle={`${earnings?.selectedMonthStats?.completedCount ?? 0} bài trong tháng`}
+            subtitleClass="text-[#4338ca]"
+            icon="📅"
+            circle="bg-indigo-50 text-[#6366f1]"
+            trend={(earnings?.selectedMonthStats?.earnings ?? 0) > 0 ? "up" : "flat"}
+            isLoading={earningsLoading}
+          />
+          <StatCard
+            label="Bài chấm tuần này"
             value={overview.reviewsThisWeek.toLocaleString("vi-VN")}
             subtitle={
               reviewsDelta > 0
-                ? `↑ ${reviewsDelta}% vs last week`
-                : reviewsDelta === 0
-                ? "= same as last week"
-                : `↓ ${reviewsDelta}% vs last week`
+                ? `${reviewsTrend === "up" ? "↑" : "↓"} ${reviewsDelta}% vs tuần trước`
+                : "= bằng tuần trước"
             }
             subtitleClass={
               reviewsTrend === "up"
@@ -384,7 +441,26 @@ const TeacherDashboard = () => {
             trend={reviewsTrend}
             isLoading={loading}
           />
+          <StatCard
+            label="Học viên đang học"
+            value={overview.totalStudents.toLocaleString("vi-VN")}
+            subtitle="trên hệ thống"
+            subtitleClass="text-[#64748b]"
+            icon="👥"
+            circle="bg-amber-50 text-amber-600"
+            trend="up"
+            isLoading={loading}
+          />
         </section>
+
+        {/* Teacher Earnings & Monthly Grading Analytics */}
+        <TeacherEarningsSection
+          earnings={earnings}
+          selectedMonth={selectedMonth}
+          onSelectMonth={setSelectedMonth}
+          loading={earningsLoading}
+          onGoToQueue={() => navigate("/teacher/teacher-review")}
+        />
 
         {/* Work area: row 1 — Radar (left) + Quick actions (right) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
@@ -524,7 +600,7 @@ const TeacherDashboard = () => {
                       <div
                         key={s.idTicket}
                         className="group flex items-center gap-3 p-3 rounded-xl border border-transparent hover:border-[#e0e7ff] hover:bg-[#fafbff] cursor-pointer transition-all"
-                        onClick={() => navigate("../teacher-review")}
+                        onClick={() => navigate("/teacher/teacher-review")}
                       >
                         <Avatar name={s.studentName} avatar={s.studentAvatar} />
                         <div className="flex-1 min-w-0">
@@ -560,7 +636,7 @@ const TeacherDashboard = () => {
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              navigate("../teacher-review");
+                              navigate("/teacher/teacher-review");
                             }}
                             className="px-3 py-1.5 rounded-lg bg-[#6366f1] text-white font-bold text-xs flex-none shadow-sm group-hover:bg-[#4f46e5] transition-colors"
                           >
@@ -624,14 +700,6 @@ const TeacherDashboard = () => {
               eyebrowClass="text-[#d97706]"
               title="Top 5 by band score"
               subtitle="Ranked by average band of completed tests"
-              right={
-                <button
-                  onClick={() => navigate("../userList")}
-                  className="text-[12px] font-extrabold text-[#6366f1] hover:underline whitespace-nowrap"
-                >
-                  View all →
-                </button>
-              }
             />
             <div className="mt-4 space-y-2.5 flex-1">
               {!loading && topPerformersRanked.length === 0 && (
@@ -673,11 +741,6 @@ const TeacherDashboard = () => {
               eyebrowClass="text-[#ea580c]"
               title="Top streak"
               subtitle="Students with the most consistent learning pace"
-              right={
-                <button className="text-[12px] font-extrabold text-[#6366f1] hover:underline whitespace-nowrap">
-                  View →
-                </button>
-              }
             />
             <div className="space-y-1">
               {loading && (
@@ -729,7 +792,7 @@ const AVATAR_PALETTE = [
 ];
 
 /* ----------------------------- Radar (inline SVG) ----------------------------- */
-const RADAR_SIZE = 300;
+const RADAR_SIZE = 340;
 const RADAR_CENTER = RADAR_SIZE / 2;
 const RADAR_RADIUS = 100;
 const AXIS_ANGLES = [-90, 0, 90, 180];
@@ -918,6 +981,11 @@ const RadarChart = ({ axes, isLoading }) => {
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="text-[13px] font-extrabold text-[#1e1b4b]">
                     {axis.label}
+                    {axis.count > 0 && (
+                      <span className="ml-1 text-[10px] font-bold text-[#94a3b8]">
+                        ({axis.count} bài)
+                      </span>
+                    )}
                   </span>
                   <span
                     className="text-lg font-black text-[#1e1b4b]"

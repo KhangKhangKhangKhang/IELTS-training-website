@@ -1,14 +1,21 @@
 import React, { useState, useEffect } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { Spin, message } from "antd";
 import { useAuth } from "@/context/authContext";
 import { getDailySessionAPI, completeDailyVocabAPI } from "@/services/apiVocab";
+import { getPracticeTopicsAPI } from "@/services/apiTopic";
 import { ArrowLeft, Check, X, RotateCcw, BookOpen, Star, Clock } from "lucide-react";
 import SaveWordModal from "@/components/Vocab/SaveWordModal";
 import FillInPractice from "@/components/Vocab/FillInPractice";
 import MultipleChoicePractice from "@/components/Vocab/MultipleChoicePractice";
+import AppModal from "@/components/shared/AppModal";
 
 const QUOTA_OPTIONS = [5, 10, 15, 20];
 
 const VocabDaily = () => {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const clozeIntent = searchParams.get("intent") === "cloze";
   const { user } = useAuth();
   const [vocabList, setVocabList] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -18,6 +25,8 @@ const VocabDaily = () => {
   const [error, setError] = useState(null);
   const [isCompleted, setIsCompleted] = useState(false);
   const [summary, setSummary] = useState(null);
+  const [rewardedXp, setRewardedXp] = useState(0);
+  const [showRetryModal, setShowRetryModal] = useState(false);
 
   const [quota, setQuota] = useState(15);
   const [showQuotaSelector, setShowQuotaSelector] = useState(true);
@@ -28,6 +37,32 @@ const VocabDaily = () => {
 
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [wordToSave, setWordToSave] = useState(null);
+
+  // Topic picker state (for cho-cloze topic picker)
+  const [topics, setTopics] = useState([]);
+  const [loadingTopics, setLoadingTopics] = useState(false);
+
+  useEffect(() => {
+    if (!user?.idUser) return;
+    (async () => {
+      setLoadingTopics(true);
+      try {
+        const res = await getPracticeTopicsAPI(user.idUser);
+        setTopics(res?.data ?? res ?? []);
+      } catch {
+        message.error("Không thể tải danh sách chủ đề");
+      } finally {
+        setLoadingTopics(false);
+      }
+    })();
+  }, [user?.idUser]);
+
+  const handleTopicPick = (idTopic) => {
+    const suffix = clozeIntent ? "?tab=cloze" : "";
+    navigate(`/vocab-daily/topic/${idTopic}${suffix}`);
+  };
+
+  const clozeTopics = topics.filter((t) => (t.clozePassageCount ?? 0) > 0);
 
   useEffect(() => {
     // Auto-load when user changes (but start with quota selector)
@@ -48,6 +83,8 @@ const VocabDaily = () => {
       setAnswers({});
       setIsCompleted(false);
       setSummary(null);
+      setRewardedXp(0);
+      setShowRetryModal(false);
       setShowQuotaSelector(false);
     } catch (err) {
       console.error("Error loading daily vocab:", err);
@@ -64,36 +101,81 @@ const VocabDaily = () => {
     if (!currentVocab) return;
 
     const quality = isCorrect ? 5 : 1;
-
-    setAnswers(prev => ({
-      ...prev,
+    const nextAnswers = {
+      ...answers,
       [currentVocab.idVocab]: { isCorrect, quality },
-    }));
+    };
+
+    setAnswers(nextAnswers);
 
     if (currentIndex < vocabList.length - 1) {
       setCurrentIndex(prev => prev + 1);
       setIsFlipped(false);
     } else {
-      await submitResults();
+      await submitResults(nextAnswers);
     }
   };
 
-  const submitResults = async () => {
+  const applyCompletionResult = (payload, fallbackCorrect = 0, fallbackTotal = 0) => {
+    const rawSummary = payload?.summary || payload || {};
+    const total = Number(rawSummary.total ?? fallbackTotal ?? 0);
+    const correct = Number(rawSummary.correct ?? fallbackCorrect ?? 0);
+    const incorrect = Number(rawSummary.incorrect ?? Math.max(0, total - correct));
+    const accuracy =
+      typeof rawSummary.accuracy === "number"
+        ? rawSummary.accuracy
+        : total > 0
+          ? Math.round((correct / total) * 100)
+          : 0;
+    const minAccuracy = Number(rawSummary.minAccuracy ?? 60);
+    const minWords = Number(rawSummary.minWords ?? 5);
+    const passed =
+      typeof rawSummary.passed === "boolean"
+        ? rawSummary.passed
+        : total >= minWords && accuracy >= minAccuracy;
+
+    setSummary({ total, correct, incorrect, accuracy, passed, minAccuracy, minWords });
+    setRewardedXp(Number(payload?.rewardedXp ?? 0));
+    setIsCompleted(true);
+    setShowRetryModal(!passed);
+
+    // Notify Study Planner / HomePage / Navbar widgets immediately
+    window.dispatchEvent(new Event("test-submitted"));
+    if (passed) {
+      window.dispatchEvent(new Event("streak-update"));
+      window.dispatchEvent(new Event("xp-update"));
+    }
+  };
+
+  const submitResults = async (finalAnswers = answers) => {
     if (!user?.idUser) return;
 
-    const answerList = Object.entries(answers).map(([vocabId, data]) => ({
+    const answerList = Object.entries(finalAnswers).map(([vocabId, data]) => ({
       vocabId,
       isCorrect: data.isCorrect,
     }));
 
     try {
       const result = await completeDailyVocabAPI(user.idUser, answerList);
-      setSummary(result.summary);
-      setIsCompleted(true);
+      const fallbackCorrect = answerList.filter((a) => a.isCorrect).length;
+      applyCompletionResult(result, fallbackCorrect, answerList.length);
     } catch (err) {
       console.error("Error submitting results:", err);
       setError("Không thể lưu kết quả.");
     }
+  };
+
+  const handlePracticeComplete = (childPayload) => {
+    if (childPayload && (childPayload.summary || typeof childPayload.total === "number")) {
+      applyCompletionResult(childPayload);
+      return;
+    }
+    handleRestart();
+  };
+
+  const handleRetryImmediate = () => {
+    setShowRetryModal(false);
+    void loadDailyVocab();
   };
 
   const handleRestart = () => {
@@ -111,6 +193,55 @@ const VocabDaily = () => {
   const correctCount = Object.values(answers).filter(a => a.isCorrect).length;
 
   if (showQuotaSelector) {
+    if (clozeIntent) {
+      return (
+        <div className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-100 p-4 sm:p-6">
+          <div className="max-w-6xl mx-auto space-y-5">
+            <header className="space-y-1">
+              <span className="inline-block rounded-full bg-[#fef3c7] px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#b45309]">
+                🧩 Cloze — chọn chủ đề
+              </span>
+              <h1 className="text-2xl font-black text-slate-800 mt-2">
+                Chọn chủ đề để bắt đầu cloze
+              </h1>
+              <p className="text-sm text-slate-500 mt-1">
+                Click chủ đề có cloze passage để vào luyện tập.
+              </p>
+            </header>
+            {loadingTopics ? (
+              <div className="flex justify-center py-8">
+                <Spin />
+              </div>
+            ) : clozeTopics.length === 0 ? (
+              <div className="bg-white rounded-2xl shadow p-6 text-center text-sm text-slate-500">
+                Chưa có chủ đề nào có cloze passage. Nhờ admin tạo trong
+                <code className="mx-1 px-1 rounded bg-slate-100">/admin/topics</code>.
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                {clozeTopics.map((t) => (
+                  <button
+                    key={t.idTopic}
+                    onClick={() => handleTopicPick(t.idTopic)}
+                    className="bg-white rounded-2xl shadow p-4 text-left hover:shadow-lg transition-all border-2 border-transparent hover:border-[#6366f1]"
+                  >
+                    <div className="font-bold text-slate-800 mb-1 truncate">{t.nameTopic}</div>
+                    <div className="flex gap-2 text-xs">
+                      <span className="px-2 py-0.5 rounded-full bg-[#eef2ff] text-[#4338ca] font-extrabold">
+                        📚 {t.vocabSeedCount ?? 0} từ
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-[#fef3c7] text-[#b45309] font-extrabold">
+                        🧩 {t.clozePassageCount} cloze
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-100 flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl shadow-xl p-8 max-w-md w-full">
@@ -207,38 +338,120 @@ const VocabDaily = () => {
   }
 
   if (isCompleted && summary) {
+    const passed = summary.passed !== false;
     return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-100 p-4">
-        <div className="max-w-md mx-auto bg-white rounded-2xl shadow-xl p-8 mt-8 text-center">
-          <div className="text-6xl mb-4">🎉</div>
-          <h2 className="text-2xl font-bold text-slate-800 mb-2">Hoàn thành!</h2>
-          <p className="text-slate-500 mb-6">
-            {dueCount > 0 && `${dueCount} từ ôn + `}{newCount > 0 && `${newCount} từ mới`}
+      <div className="min-h-screen bg-gradient-to-br from-[#eef2ff] via-[#fafafc] to-[#f3e8ff] p-4">
+        <div className="max-w-md mx-auto bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_6px_0_#e6e6ed] p-7 mt-8 text-center">
+          <div className="text-6xl mb-3">{passed ? "🎉" : "⚠️"}</div>
+          <h2 className="text-2xl font-black text-[#1e1b4b] mb-1.5" style={{ fontFamily: "Nunito, sans-serif" }}>
+            {passed ? "Hoàn thành xuất sắc!" : "Chưa đạt mục tiêu hôm nay"}
+          </h2>
+          <p className="text-xs font-bold text-[#64748b] mb-4">
+            {dueCount > 0 && `${dueCount} từ ôn · `}{newCount > 0 && `${newCount} từ mới`}
           </p>
 
-          <div className="bg-slate-50 rounded-xl p-4 mb-6">
-            <div className="flex justify-between items-center mb-2">
-              <span className="text-slate-600">Đúng:</span>
-              <span className="text-green-600 font-semibold">{summary.correct}</span>
-            </div>
-            <div className="flex justify-between items-center mb-2">
-              <span className="text-slate-600">Sai:</span>
-              <span className="text-red-600 font-semibold">{summary.incorrect}</span>
+          <div
+            className={`rounded-2xl border-2 p-3 mb-5 text-xs font-bold ${
+              passed
+                ? "bg-[#f0fdf4] border-[#bbf7d0] text-[#047857]"
+                : "bg-[#fffbeb] border-[#fcd34d] text-[#b45309]"
+            }`}
+          >
+            {passed ? (
+              <>
+                ✓ Đã ghi nhận hoàn thành task <strong>Từ vựng</strong> trên Lộ trình học!
+                {rewardedXp > 0 && <> · +{rewardedXp} XP ⚡</>}
+              </>
+            ) : (
+              <>
+                Độ chính xác <strong>{summary.accuracy ?? 0}%</strong> (cần tối thiểu{" "}
+                <strong>{summary.minAccuracy ?? 60}%</strong> với ≥ {summary.minWords ?? 5} từ).
+                Các từ sai đã được SM-2 đưa vào danh sách ôn lại.
+              </>
+            )}
+          </div>
+
+          <div className="bg-[#f8fafc] border-2 border-[#e6e6ed] rounded-2xl p-4 mb-6 space-y-2 text-sm">
+            <div className="flex justify-between items-center">
+              <span className="text-slate-600 font-semibold">Độ chính xác:</span>
+              <span className={`font-black ${passed ? "text-emerald-600" : "text-amber-600"}`}>
+                {summary.accuracy ?? 0}%
+              </span>
             </div>
             <div className="flex justify-between items-center">
-              <span className="text-slate-600">Tổng:</span>
-              <span className="text-purple-600 font-semibold">{summary.total}</span>
+              <span className="text-slate-600 font-semibold">Đúng:</span>
+              <span className="text-emerald-600 font-extrabold">{summary.correct}</span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="text-slate-600 font-semibold">Sai:</span>
+              <span className="text-rose-600 font-extrabold">{summary.incorrect}</span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="text-slate-600 font-semibold">Tổng số từ:</span>
+              <span className="text-[#4338ca] font-extrabold">{summary.total}</span>
             </div>
           </div>
 
-          <button
-            onClick={handleRestart}
-            className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-purple-600 text-white rounded-xl hover:bg-purple-700 transition-colors"
-          >
-            <RotateCcw size={20} />
-            Luyện tập tiếp
-          </button>
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              onClick={passed ? handleRestart : handleRetryImmediate}
+              className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-[#6366f1] text-white font-extrabold uppercase tracking-wide text-sm rounded-2xl shadow-[0_4px_0_#4338ca] hover:brightness-110 active:translate-y-[2px] transition-all"
+            >
+              <RotateCcw size={18} />
+              {passed ? "Luyện tập tiếp" : "Làm lại để cải thiện"}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/study-planner")}
+              className="w-full px-4 py-2.5 bg-white text-[#4338ca] border-2 border-[#e6e6ed] font-extrabold text-xs uppercase tracking-wide rounded-2xl hover:border-[#6366f1] transition-all"
+            >
+              Về Lộ trình học →
+            </button>
+          </div>
         </div>
+
+        <AppModal
+          open={showRetryModal}
+          onClose={() => setShowRetryModal(false)}
+          title="Kết quả phiên học chưa tốt"
+          subtitle={`Bạn đạt ${summary.accuracy ?? 0}% (${summary.correct}/${summary.total} câu đúng)`}
+          icon="⚠️"
+          tone="amber"
+          size="md"
+          footer={
+            <>
+              <button
+                type="button"
+                onClick={() => setShowRetryModal(false)}
+                className="px-4 py-2 rounded-2xl bg-white text-[#64748b] border-2 border-[#e6e6ed] font-extrabold text-xs uppercase tracking-wide hover:border-[#cbd5e1] transition"
+              >
+                Để sau
+              </button>
+              <button
+                type="button"
+                onClick={handleRetryImmediate}
+                className="px-5 py-2 rounded-2xl bg-[#f59e0b] text-white font-extrabold text-xs uppercase tracking-wide shadow-[0_3px_0_#b45309] hover:brightness-105 active:translate-y-[1px] transition"
+              >
+                🔄 Làm lại & cải thiện ngay
+              </button>
+            </>
+          }
+        >
+          <div className="space-y-3 text-sm text-[#334155]">
+            <p>
+              Kết quả lần này chưa đạt ngưỡng tối thiểu (<strong>≥ {summary.minAccuracy ?? 60}%</strong> trên{" "}
+              <strong>≥ {summary.minWords ?? 5} từ</strong>), nên nhiệm vụ <strong>Từ vựng hôm nay</strong> sẽ hiển thị trạng thái{" "}
+              <span className="inline-block px-2 py-0.5 rounded-lg bg-[#fef3c7] text-[#b45309] font-bold text-xs">
+                ⚠ Chưa đạt
+              </span>{" "}
+              trên Lộ trình học.
+            </p>
+            <div className="rounded-2xl bg-[#fffbeb] border-2 border-[#fde68a] p-3 text-xs text-[#92400e] font-semibold">
+              💡 Thuật toán <strong>SM-2</strong> đã tự động đánh dấu các từ bạn trả lời sai ở mức <strong>Cần ôn lại (WEAK)</strong>. Bạn có muốn làm lại ngay để nhớ chắc và hoàn thành mục tiêu hôm nay không?
+            </div>
+          </div>
+        </AppModal>
       </div>
     );
   }
@@ -258,7 +471,7 @@ const VocabDaily = () => {
           <FillInPractice
             count={quota}
             vocabList={vocabList}
-            onComplete={() => setIsCompleted(true)}
+            onComplete={handlePracticeComplete}
           />
         </div>
       </div>
@@ -280,7 +493,7 @@ const VocabDaily = () => {
           <MultipleChoicePractice
             count={quota}
             vocabList={vocabList}
-            onComplete={() => setIsCompleted(true)}
+            onComplete={handlePracticeComplete}
           />
         </div>
       </div>

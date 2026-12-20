@@ -13,17 +13,21 @@ import {
 import AuthShell from "@/components/auth/AuthShell";
 import {
   AuthButton,
+  AuthAlert,
   OtpBoxes,
   ProgressDots,
   maskEmail,
   fmtTime,
 } from "@/components/auth/AuthPrimitives";
 
+const OTP_TTL_SECONDS = 120;
+
 const OTP = () => {
   const [otp, setOtp] = useState("");
   const [isResending, setIsResending] = useState(false);
   const [resendIn, setResendIn] = useState(18);
-  const [expiresIn, setExpiresIn] = useState(263);
+  const [expiresIn, setExpiresIn] = useState(OTP_TTL_SECONDS);
+  const [notice, setNotice] = useState({ message: "", tone: "error" });
   const location = useLocation();
   const email = location.state?.email || "";
   const mode = location.state?.mode || "OTP";
@@ -45,45 +49,61 @@ const OTP = () => {
   }, [expiresIn]);
 
   const handleVerifyOtp = async () => {
+    setNotice({ message: "", tone: "error" });
     if (otp.length !== 6) {
-      alert("Vui lòng nhập đủ 6 số OTP");
+      setNotice({ message: "Vui lòng nhập đủ 6 số OTP.", tone: "error" });
       return;
     }
 
     if (mode === "OTP") {
       try {
-        const response = await verifyOtpAPI({ email, otp });
-        console.log("OTP verified successfully:", response);
+        await verifyOtpAPI({ email, otp });
         navigate("/login");
       } catch (error) {
         console.error("Error verifying OTP:", error);
-        alert("OTP không hợp lệ. Vui lòng thử lại.");
+        const serverMsg = error?.response?.data?.message;
+        setNotice({
+          message:
+            typeof serverMsg === "string" && serverMsg.trim()
+              ? serverMsg
+              : "Mã OTP không hợp lệ hoặc đã hết hạn. Vui lòng thử lại.",
+          tone: "error",
+        });
       }
     } else {
       try {
-        const response = await resetPasswordOTP({ email, otp });
+        await resetPasswordOTP({ email, otp });
         navigate("/newpassword", { state: { email, otp } });
-        console.log("Reset OTP verified successfully:", response);
       } catch (error) {
         console.error("Error verifying reset OTP:", error);
-        alert("OTP không hợp lệ. Vui lòng thử lại.");
+        const serverMsg = error?.response?.data?.message;
+        setNotice({
+          message:
+            typeof serverMsg === "string" && serverMsg.trim()
+              ? serverMsg
+              : "Mã OTP không hợp lệ hoặc đã hết hạn. Vui lòng thử lại.",
+          tone: "error",
+        });
       }
     }
   };
 
   const handleResendOtp = async () => {
     setIsResending(true);
+    setNotice({ message: "", tone: "error" });
     try {
       if (mode === "OTP") {
         await resendOtpAPI({ email });
       } else {
         await resendOtpAPI({ email, type: "RESET_LINK" });
       }
-      alert("Đã gửi lại mã OTP!");
+      setNotice({ message: "Đã gửi lại mã OTP mới vào email của bạn!", tone: "success" });
       setResendIn(18);
+      setExpiresIn(OTP_TTL_SECONDS);
+      setOtp("");
     } catch (error) {
       console.error("Error resending OTP:", error);
-      alert("Có lỗi xảy ra. Vui lòng thử lại.");
+      setNotice({ message: "Không gửi lại được mã OTP. Vui lòng thử lại.", tone: "error" });
     } finally {
       setIsResending(false);
     }
@@ -139,6 +159,11 @@ const OTP = () => {
           {mode !== "OTP" && <ProgressDots current={1} total={3} />}
 
           <div className="space-y-4">
+            <AuthAlert
+              message={notice.message}
+              tone={notice.tone}
+              onDismiss={() => setNotice({ message: "", tone: "error" })}
+            />
             <OtpBoxes value={otp} onChange={setOtp} maxLength={6} />
 
             <div className="bg-[#fef3c7] border-2 border-[#f59e0b]/30 rounded-2xl p-3 flex items-center gap-2.5">

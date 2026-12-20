@@ -100,7 +100,10 @@ const RenderSpeakingSubmission = ({ submission }) => {
     if (!feedback) {
         return (
             <div className="p-10 text-center bg-gray-50 h-full">
-                <Spin tip="Đang tải kết quả..." />
+                <div className="flex flex-col items-center gap-2">
+                    <Spin />
+                    <span className="text-xs font-semibold text-gray-500">Đang tải kết quả...</span>
+                </div>
                 <div className="mt-4 text-gray-500">
                     Trạng thái bài làm:{' '}
                     <Tag color="orange">{status || 'PENDING'}</Tag>

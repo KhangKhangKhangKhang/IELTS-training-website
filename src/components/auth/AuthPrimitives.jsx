@@ -3,6 +3,40 @@
 // Adapted from MagicPath Auth design language (stacked-shadow buttons, rounded-2xl).
 import React, { useRef, useState } from "react";
 
+/* ----------------------------- AuthAlert ----------------------------- */
+export const AuthAlert = ({ message, tone = "error", onDismiss }) => {
+  if (!message) return null;
+  const styles =
+    tone === "success"
+      ? "bg-[#f0fdf4] border-[#86efac] text-[#047857]"
+      : tone === "warning"
+        ? "bg-[#fffbeb] border-[#fcd34d] text-[#b45309]"
+        : "bg-[#fff1f2] border-[#fda4af] text-[#be123c]";
+  const icon = tone === "success" ? "✓" : tone === "warning" ? "⚠" : "✕";
+
+  return (
+    <div
+      role="alert"
+      className={`flex items-start gap-2.5 rounded-2xl border-2 px-4 py-3 text-sm font-bold leading-snug ${styles}`}
+    >
+      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/80 text-xs font-black shadow-xs">
+        {icon}
+      </span>
+      <span className="flex-1">{message}</span>
+      {onDismiss && (
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Đóng thông báo"
+          className="text-current opacity-60 hover:opacity-100 text-xs font-black px-1"
+        >
+          ✕
+        </button>
+      )}
+    </div>
+  );
+};
+
 /* ----------------------------- AuthInput ----------------------------- */
 export const AuthInput = ({
   label,

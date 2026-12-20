@@ -1,5 +1,3 @@
-import React from "react";
-
 export function Card({ children, className = "" }) {
   return (
     <div
@@ -36,6 +34,8 @@ export function PillButton({
   onClick,
   variant = "primary",
   size = "sm",
+  type = "button",
+  disabled = false,
 }) {
   const sz = size === "sm" ? "px-3.5 py-1.5 text-xs" : "px-5 py-2.5 text-sm";
   const styles = {
@@ -49,10 +49,12 @@ export function PillButton({
   };
   return (
     <button
+      type={type}
+      disabled={disabled}
       onClick={onClick}
       className={`${sz} ${
         styles[variant] || styles.primary
-      } font-extrabold uppercase tracking-wide rounded-xl transition-all whitespace-nowrap`}
+      } font-extrabold uppercase tracking-wide rounded-xl transition-all whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed`}
     >
       {children}
     </button>

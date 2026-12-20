@@ -9,7 +9,7 @@ export function getMaxNumberQuestion(questions = []) {
   if (!Array.isArray(questions) || questions.length === 0) return 0;
   try {
     return Math.max(...questions.map((q) => Number(q.numberQuestion || 0)));
-  } catch (err) {
+  } catch {
     return 0;
   }
 }

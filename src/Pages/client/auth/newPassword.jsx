@@ -10,6 +10,7 @@ import AuthShell from "@/components/auth/AuthShell";
 import {
   AuthInput,
   AuthButton,
+  AuthAlert,
   ProgressDots,
 } from "@/components/auth/AuthPrimitives";
 
@@ -26,6 +27,7 @@ const NewPassword = () => {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [formError, setFormError] = useState("");
   const navigate = useNavigate();
   const location = useLocation();
   const email = location.state?.email || "";
@@ -33,12 +35,13 @@ const NewPassword = () => {
 
   const handleNewPassword = async (e) => {
     e.preventDefault();
+    setFormError("");
     if (!password || !confirmPassword) {
-      alert("Vui lòng nhập đầy đủ thông tin");
+      setFormError("Vui lòng nhập đầy đủ mật khẩu mới và xác nhận mật khẩu.");
       return;
     }
     if (password !== confirmPassword) {
-      alert("Mật khẩu không khớp");
+      setFormError("Mật khẩu xác nhận không khớp.");
       return;
     }
     try {
@@ -53,7 +56,12 @@ const NewPassword = () => {
       }
     } catch (error) {
       console.error("Error resetting password:", error);
-      alert("Có lỗi xảy ra. Vui lòng thử lại.");
+      const serverMsg = error?.response?.data?.message;
+      setFormError(
+        typeof serverMsg === "string" && serverMsg.trim()
+          ? serverMsg
+          : "Không thể đặt lại mật khẩu. Vui lòng thử lại."
+      );
     }
   };
 
@@ -93,7 +101,8 @@ const NewPassword = () => {
 
           <ProgressDots current={2} total={3} />
 
-          <form onSubmit={handleNewPassword} className="space-y-4">
+          <form onSubmit={handleNewPassword} className="space-y-4" noValidate>
+            <AuthAlert message={formError} onDismiss={() => setFormError("")} />
             <AuthInput
               label="Mật khẩu mới"
               type={showPassword ? "text" : "password"}

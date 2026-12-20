@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Card, Badge, PillButton } from './adminUI';
 type Policy = {
   autoApproveThreshold: number;
@@ -15,6 +15,13 @@ export function ModerationPolicy({ initial, onSave }: PolicyProps = {}) {
   const [reject, setReject] = useState(initial?.autoRejectThreshold ?? 20);
   const [sla, setSla] = useState(initial?.reviewSlaHours ?? 24);
   const [words, setWords] = useState<string[]>(initial?.blockedWords ?? []);
+  useEffect(() => {
+    if (!initial) return;
+    setApprove(initial.autoApproveThreshold ?? 80);
+    setReject(initial.autoRejectThreshold ?? 20);
+    setSla(initial.reviewSlaHours ?? 24);
+    setWords(Array.isArray(initial.blockedWords) ? initial.blockedWords : []);
+  }, [initial]);
   const [draft, setDraft] = useState('');
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -56,15 +63,15 @@ export function ModerationPolicy({ initial, onSave }: PolicyProps = {}) {
 
       <div className="grid grid-cols-2 gap-3 mb-4">
         <Field label="Tự duyệt (≥)">
-          <input type="number" value={approve} onChange={e => setApprove(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border-2 border-[#e6e6ed] font-bold text-[#1e1b4b] focus:border-[#6366f1] outline-none" />
+          <input type="number" value={approve} onChange={e => setApprove(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border-2 border-[#e6e6ed] bg-white font-bold text-[#1e1b4b] [color-scheme:light] focus:border-[#6366f1] outline-none" />
         </Field>
         <Field label="Tự từ chối (≤)">
-          <input type="number" value={reject} onChange={e => setReject(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border-2 border-[#e6e6ed] font-bold text-[#1e1b4b] focus:border-[#6366f1] outline-none" />
+          <input type="number" value={reject} onChange={e => setReject(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border-2 border-[#e6e6ed] bg-white font-bold text-[#1e1b4b] [color-scheme:light] focus:border-[#6366f1] outline-none" />
         </Field>
       </div>
 
       <Field label="SLA review (giờ)">
-        <input type="number" value={sla} onChange={e => setSla(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border-2 border-[#e6e6ed] font-bold text-[#1e1b4b] focus:border-[#6366f1] outline-none" />
+        <input type="number" value={sla} onChange={e => setSla(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border-2 border-[#e6e6ed] bg-white font-bold text-[#1e1b4b] [color-scheme:light] focus:border-[#6366f1] outline-none" />
       </Field>
 
       <div className="mt-4">
@@ -80,7 +87,7 @@ export function ModerationPolicy({ initial, onSave }: PolicyProps = {}) {
             </span>)}
         </div>
         <div className="flex gap-2">
-          <input value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => e.key === 'Enter' && addWord()} placeholder="Thêm từ rồi nhấn Enter" className="flex-1 px-3 py-2 rounded-xl border-2 border-[#e6e6ed] text-sm focus:border-[#6366f1] outline-none" />
+          <input value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => e.key === 'Enter' && addWord()} placeholder="Thêm từ rồi nhấn Enter" className="flex-1 min-w-0 px-3 py-2 rounded-xl border-2 border-[#e6e6ed] bg-white text-[#1e1b4b] placeholder:text-[#94a3b8] [color-scheme:light] text-sm focus:border-[#6366f1] outline-none" />
           <PillButton variant="ghost" size="sm" onClick={addWord}>
             + Thêm
           </PillButton>
@@ -102,6 +109,11 @@ type CommissionProps = {
 export function CommissionConfig({ initial, onSave }: CommissionProps = {}) {
   const [writing, setWriting] = useState(initial?.writing ?? 50000);
   const [speaking, setSpeaking] = useState(initial?.speaking ?? 40000);
+  useEffect(() => {
+    if (!initial) return;
+    setWriting(initial.writing ?? 50000);
+    setSpeaking(initial.speaking ?? 40000);
+  }, [initial]);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const fmt = (n: number) => n.toLocaleString('vi-VN');

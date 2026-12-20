@@ -2,6 +2,8 @@ import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createManyAnswersAPI, FinistTestAPI } from '@/services/apiDoTest';
 import { buildLegacyAnswerForAdapter } from '@/services/contractAdapters';
+import { examDurationSeconds, toggleExamChoice } from '@/lib/examAttempt';
+import { useExamCountdown } from '@/lib/useExamCountdown';
 import { toast } from 'react-toastify';
 
 const TONE_STYLES = {
@@ -152,7 +154,7 @@ function LabelingQuestion({ question, options, imageUrl, value, onChange }) {
 
 const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-export const IELTSReadingTestScreen = ({ testData, testResultId, userId, initialAnswers, onSubmitSuccess }) => {
+export const IELTSReadingTestScreen = ({ testData, testResultId, userId, startedAt, initialAnswers, onSubmitSuccess }) => {
   // Normalize passages + questions
   const passages = useMemo(() => {
     const parts = testData?.parts || [];
@@ -190,6 +192,8 @@ export const IELTSReadingTestScreen = ({ testData, testResultId, userId, initial
         // Ưu tiên displayNum từ adapter (số thứ tự BE) trước, fallback idx+1
         displayNum: q.displayNum ?? idx + 1,
         type: q.type || q.questionType || 'MCQ',
+        questionType: q.questionType,
+        selectionCount: q.selectionCount || 1,
         prompt: q.prompt || q.content || q.questionText || '',
         options,
         wordBank,
@@ -201,7 +205,7 @@ export const IELTSReadingTestScreen = ({ testData, testResultId, userId, initial
   }, [testData]);
 
   const totalQuestions = questions.length;
-  const totalSeconds = (testData?.durationMinutes || 60) * 60;
+  const totalSeconds = examDurationSeconds(testData, 60);
   const passageOf = useCallback((qid) => {
     const q = questions.find((x) => x.id === qid);
     if (!q) return passages[0]?.id;
@@ -224,21 +228,14 @@ export const IELTSReadingTestScreen = ({ testData, testResultId, userId, initial
   });
   const [flagged, setFlagged] = useState({});
   const [activeId, setActiveId] = useState(questions[0]?.id || 1);
-  const [secondsLeft, setSecondsLeft] = useState(totalSeconds);
+  const secondsLeft = useExamCountdown(startedAt, totalSeconds);
   const [highlightSentence, setHighlightSentence] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const autosaveRef = useRef(null);
-
-  // Timer
-  useEffect(() => {
-    if (secondsLeft <= 0) {
-      handleSubmit();
-      return;
-    }
-    const t = setInterval(() => setSecondsLeft((s) => s - 1), 1000);
-    return () => clearInterval(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [secondsLeft]);
+  const saveQueue = useRef(Promise.resolve());
+  const answersChanged = useRef(false);
+  const submittingRef = useRef(false);
+  const autoSubmitted = useRef(false);
 
   // Build legacy-shape answer items the contract adapter can convert.
   // Each question's `type` (legacy alias or backend enum) drives the payload shape.
@@ -247,27 +244,41 @@ export const IELTSReadingTestScreen = ({ testData, testResultId, userId, initial
     return Object.entries(answers)
       .map(([qid, val]) => {
         const q = questions.find((x) => x.id === qid || x.id === Number(qid) || String(x.id) === qid);
-        return buildLegacyAnswerForAdapter(qid, val, q?.type);
+        return buildLegacyAnswerForAdapter(qid, val, q?.questionType || q?.type);
       })
       .filter(Boolean);
   }, [answers, questions]);
 
   // Autosave
   useEffect(() => {
-    if (!testResultId || !userId) return;
+    if (!testResultId || !userId || !answersChanged.current || submittingRef.current) return;
     if (autosaveRef.current) clearTimeout(autosaveRef.current);
     autosaveRef.current = setTimeout(() => {
       const payload = answersToLegacyPayload();
-      if (payload.length === 0) return;
-      createManyAnswersAPI(userId, testResultId, { answers: payload }).catch((e) => {
-        console.warn('autosave failed', e);
-      });
+      saveQueue.current = saveQueue.current.then(() => {
+        if (!submittingRef.current) {
+          return createManyAnswersAPI(userId, testResultId, { answers: payload, replace: true });
+        }
+      }).catch((error) => console.warn('autosave failed', error));
     }, 1500);
     return () => { if (autosaveRef.current) clearTimeout(autosaveRef.current); };
   }, [answers, testResultId, userId, answersToLegacyPayload]);
 
   const setAnswer = useCallback((qid, val) => {
+    answersChanged.current = true;
     setAnswers((prev) => ({ ...prev, [qid]: val }));
+  }, []);
+
+  const selectChoice = useCallback((question, index) => {
+    answersChanged.current = true;
+    setAnswers((prev) => ({
+      ...prev,
+      [question.id]: toggleExamChoice(
+        Array.isArray(prev[question.id]) ? prev[question.id] : [],
+        index,
+        question.selectionCount,
+      ),
+    }));
   }, []);
 
   const toggleFlag = useCallback((qid) => {
@@ -276,14 +287,14 @@ export const IELTSReadingTestScreen = ({ testData, testResultId, userId, initial
 
   const getState = useCallback((qid) => {
     if (flagged[qid]) return 'flagged';
-    if (answers[qid]) return 'answered';
+    if (Array.isArray(answers[qid]) ? answers[qid].length > 0 : Boolean(answers[qid])) return 'answered';
     return 'unanswered';
   }, [flagged, answers]);
 
   const active = questions.find((q) => q.id === activeId);
   const activeState = active ? getState(active.id) : 'unanswered';
   const activePassage = passages.find((p) => p.id === passageOf(activeId));
-  const answeredCount = Object.keys(answers).filter((k) => answers[k]).length;
+  const answeredCount = Object.values(answers).filter((value) => Array.isArray(value) ? value.length > 0 : Boolean(value)).length;
   const progress = totalQuestions ? (answeredCount / totalQuestions) * 100 : 0;
   const minutes = Math.floor(secondsLeft / 60);
   const secs = secondsLeft % 60;
@@ -298,8 +309,10 @@ export const IELTSReadingTestScreen = ({ testData, testResultId, userId, initial
     if (idx > 0) setActiveId(questions[idx - 1].id);
   };
 
-  const handleSubmit = async () => {
-    if (submitting) return;
+  const handleSubmit = useCallback(async () => {
+    if (!testResultId || !userId || submittingRef.current) return;
+    submittingRef.current = true;
+    clearTimeout(autosaveRef.current);
     setSubmitting(true);
     try {
       const payload = answersToLegacyPayload();
@@ -318,9 +331,16 @@ export const IELTSReadingTestScreen = ({ testData, testResultId, userId, initial
     } catch (e) {
       console.error('submit failed', e);
       toast.error('Nộp bài thất bại. Vui lòng thử lại.');
+      submittingRef.current = false;
       setSubmitting(false);
     }
-  };
+  }, [answersToLegacyPayload, onSubmitSuccess, secondsLeft, testResultId, totalSeconds, userId]);
+
+  useEffect(() => {
+    if (secondsLeft > 0 || !testResultId || autoSubmitted.current) return;
+    autoSubmitted.current = true;
+    handleSubmit();
+  }, [secondsLeft, testResultId, handleSubmit]);
 
   // Render passage content (HTML) — strip HTML tags cho highlight target,
   // nhưng render bằng dangerouslySetInnerHTML để giữ thẻ <p><strong>...
@@ -412,12 +432,15 @@ export const IELTSReadingTestScreen = ({ testData, testResultId, userId, initial
 
                     {active.type === 'MCQ' && active.options?.length > 0 && (
                       <div className="space-y-2.5">
+                        {active.selectionCount > 1 && (
+                          <p className="text-sm text-slate-600">Chọn {active.selectionCount} đáp án</p>
+                        )}
                         {active.options.map((opt, idx) => {
                           const letter = String.fromCharCode(65 + idx);
                           const label = typeof opt === 'string'
                             ? opt
                             : (opt?.text ?? opt?.answer_text ?? opt?.matching_key ?? '');
-                          return <MCQOption key={idx} letter={letter} text={label} selected={answers[active.id] === letter} onClick={() => setAnswer(active.id, letter)} />;
+                          return <MCQOption key={idx} letter={letter} text={label} selected={answers[active.id]?.includes?.(idx) ?? false} onClick={() => selectChoice(active, idx)} />;
                         })}
                       </div>
                     )}

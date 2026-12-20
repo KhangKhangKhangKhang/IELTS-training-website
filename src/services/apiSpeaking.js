@@ -113,7 +113,6 @@ export const userSpeakingSubmission = async (formData) => {
 };
 
 export const finishSpeakingTest = async (idTestResult, idUser, formData) => {
-  // Dùng post hay put tùy backend của bạn
   const res = await API.patch(
     `/user-test-result/finish-test-speaking/${idTestResult}/${idUser}`,
     formData,

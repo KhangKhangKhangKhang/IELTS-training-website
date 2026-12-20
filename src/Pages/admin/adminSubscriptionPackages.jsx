@@ -327,7 +327,7 @@ const AdminSubscriptionPackages = () => {
         okText={editing ? "Lưu thay đổi" : "Tạo gói"}
         cancelText="Hủy"
         width={760}
-        destroyOnClose
+        destroyOnHidden
         footer={null}
         closable={false}
         styles={{

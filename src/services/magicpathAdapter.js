@@ -14,7 +14,7 @@
 
 import {
   mapBackendQuestionTypeToLegacyGroupType,
-} from "./contractAdapters";
+} from "./contractAdapters.js";
 
 const SAFE = (v) => (v === null || v === undefined ? "" : String(v));
 
@@ -33,7 +33,7 @@ const looksLikeUUID = (v) => {
  * → { [qid]: matching_key || answerText || matching_value }
  *
  * @param {Array} userAnswers
- * @returns {Object} { [qid]: string }
+ * @returns {Object} { [qid]: string | number[] }
  */
 export const buildAnswersMapForMagicpath = (userAnswers) => {
   const map = {};
@@ -41,15 +41,22 @@ export const buildAnswersMapForMagicpath = (userAnswers) => {
   for (const ans of userAnswers) {
     const qid = ans?.idQuestion ?? ans?.questionId;
     if (qid === undefined || qid === null) continue;
+    if (Array.isArray(ans?.answerPayload?.selectedIndexes)) {
+      map[SAFE(qid)] = ans.answerPayload.selectedIndexes;
+      continue;
+    }
     const value =
       ans?.matching_key ??
       ans?.answerText ??
       ans?.matching_value ??
       ans?.answer ??
       null;
-    if (value !== null) {
-      map[SAFE(qid)] = SAFE(value);
+    if (value === null) continue;
+    if (ans?.userAnswerType === "MCQ" && typeof value === "string" && /^[A-Z]$/.test(value)) {
+      map[SAFE(qid)] = [value.charCodeAt(0) - 65];
+      continue;
     }
+    map[SAFE(qid)] = SAFE(value);
   }
   return map;
 };
@@ -110,6 +117,7 @@ const normalizeQuestion = (q, answersMap) => {
     displayNum,
     type: legacyType,
     questionType: backendType,
+    selectionCount: Math.max(1, Number(q.metadata?.selectionCount) || 1),
     prompt,
     options,
     answers,
