@@ -44,7 +44,7 @@ const Card = ({ children, className = "" }) => (
   </div>
 );
 
-const VocabTabContent = ({ seeds, mode, loading, topicName }) => {
+const VocabTabContent = ({ seeds, mode, loading, topicName, onSessionComplete }) => {
   const { user } = useAuth();
   const [session, setSession] = useState(null); // {idx, answers, finished}
   const [sessionStats, setSessionStats] = useState({ correct: 0, total: 0 });
@@ -82,11 +82,16 @@ const VocabTabContent = ({ seeds, mode, loading, topicName }) => {
       correct: s.correct + (isCorrect ? 1 : 0),
       total: s.total,
     }));
+    const nextIdx = (session.idx ?? 0) + 1;
+    const finished = nextIdx >= seeds.length;
     setSession((s) => ({
       idx: (s?.idx ?? 0) + 1,
       answers: [...(s?.answers ?? []), { seedId: current.idSeed, quality }],
       finished: (s?.idx ?? 0) + 1 >= seeds.length,
     }));
+    if (finished || nextIdx >= 10) {
+      onSessionComplete?.();
+    }
   };
 
   if (loading) {

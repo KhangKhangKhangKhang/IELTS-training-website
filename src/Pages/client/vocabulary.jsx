@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { message } from "antd";
 import { FixedSizeList } from "react-window";
 import { useNavigate, useSearchParams } from "react-router";
 import {
@@ -35,6 +36,55 @@ import { useAuth } from "@/context/authContext";
 import FlashcardModal from "@/components/Vocab/FlashcardModal";
 import FillInPractice from "@/components/Vocab/FillInPractice";
 import MultipleChoicePractice from "@/components/Vocab/MultipleChoicePractice";
+import DictationPractice from "@/components/Vocab/DictationPractice";
+import SmartVocabReview from "@/components/Vocab/SmartVocabReview";
+import { AppModal } from "@/components/shared/AppModal";
+
+const REVIEW_MODE_OPTIONS = [
+  {
+    id: "mixed",
+    icon: "✨",
+    title: "Trộn thông minh (4 dạng)",
+    desc: "Tự động luân phiên chọn nghĩa, điền từ, trắc nghiệm & nghe chính tả + ôn lại câu sai.",
+    badge: "Khuyên dùng",
+    accent: "border-[#6366f1] bg-[#eef2ff]/60 hover:bg-[#eef2ff]",
+  },
+  {
+    id: "flashcard",
+    icon: "🃏",
+    title: "Flashcard lật thẻ",
+    desc: "Lật thẻ 2 mặt có phiên âm, phát âm và tự đánh giá mức độ nhớ.",
+    accent: "border-amber-200 bg-amber-50/50 hover:bg-amber-50",
+  },
+  {
+    id: "mcq_en_vi",
+    icon: "⚡",
+    title: "Chọn nghĩa nhanh (Anh → Việt)",
+    desc: "Nhìn từ tiếng Anh và nghe phát âm rồi chọn nghĩa tiếng Việt đúng.",
+    accent: "border-indigo-200 bg-white hover:bg-indigo-50/40",
+  },
+  {
+    id: "fill",
+    icon: "✍️",
+    title: "Điền từ ngữ cảnh",
+    desc: "Xem nghĩa + câu ví dụ có chữ cái đầu & độ dài từ, gõ đúng từ tiếng Anh.",
+    accent: "border-cyan-200 bg-white hover:bg-cyan-50/40",
+  },
+  {
+    id: "mcq_vi_en",
+    icon: "📝",
+    title: "Trắc nghiệm chọn từ (Việt → Anh)",
+    desc: "Đọc nghĩa & ngữ cảnh rồi chọn từ tiếng Anh chính xác trong 4 phương án.",
+    accent: "border-purple-200 bg-white hover:bg-purple-50/40",
+  },
+  {
+    id: "dictation",
+    icon: "🎧",
+    title: "Nghe & Chép chính tả",
+    desc: "Nghe phát âm UK/US (chuẩn & chậm) và gõ đúng từng chữ cái.",
+    accent: "border-rose-200 bg-white hover:bg-rose-50/40",
+  },
+];
 
 // === Color/icon pools (BE doesn't store these) ===
 const TOPIC_COLOR_POOL = [
@@ -145,7 +195,9 @@ const VocabFormModal = ({
   error,
   isSuggesting,
   suggestion,
+  suggestError,
   onApplySuggestion,
+  onManualSuggest,
 }) => {
   if (!value) return null;
   const isEdit = mode === "edit";
@@ -158,21 +210,34 @@ const VocabFormModal = ({
             {isEdit ? <Edit size={20} className="text-indigo-500" /> : <Sparkles size={20} className="text-amber-500" />}
             {isEdit ? "Chỉnh sửa từ vựng" : "Thêm từ vựng mới"}
           </h3>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600">
+          <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600">
             <X size={22} />
           </button>
         </div>
         <div className="space-y-4">
           <div>
-            <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-              Từ vựng *
-            </label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Từ vựng *
+              </label>
+              {!isEdit && onManualSuggest && (
+                <button
+                  type="button"
+                  disabled={isSuggesting || value.word.trim().length < 2}
+                  onClick={onManualSuggest}
+                  className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#4f46e5] hover:text-[#4338ca] disabled:opacity-40 cursor-pointer"
+                >
+                  <Sparkles size={12} />
+                  {isSuggesting ? "Đang tra AI..." : "Tra AI ngay"}
+                </button>
+              )}
+            </div>
             <div className="relative">
               <input
                 type="text"
                 value={value.word}
                 onChange={(e) => update({ word: e.target.value })}
-                placeholder="Nhập từ vựng..."
+                placeholder="Nhập từ vựng tiếng Anh (VD: resilient)..."
                 autoFocus
                 className="w-full p-3 pr-10 rounded-2xl border-2 border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-[#6366f1] focus:shadow-[0_0_0_4px_rgba(99,102,241,0.18)] transition-all"
               />
@@ -182,10 +247,15 @@ const VocabFormModal = ({
                 </div>
               )}
             </div>
+            {suggestError && !isSuggesting && (
+              <p className="mt-1.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                {suggestError}
+              </p>
+            )}
           </div>
 
           {suggestion && (
-            <div className="bg-gradient-to-br from-[#eef2ff] to-[#f3e8ff] border-2 border-[#a855f7]/30 rounded-2xl p-4">
+            <div className="bg-gradient-to-br from-[#eef2ff] to-[#f3e8ff] border-2 border-[#a855f7]/30 rounded-2xl p-4 text-[#1e1b4b]">
               <div className="flex items-start gap-2 mb-3 p-2 bg-amber-50 border border-amber-200 rounded-xl">
                 <AlertTriangle className="text-amber-500 mt-0.5 flex-shrink-0" size={14} />
                 <p className="text-[11px] text-amber-700 leading-tight">Gợi ý AI có thể không chính xác 100%.</p>
@@ -193,8 +263,9 @@ const VocabFormModal = ({
               <div className="flex justify-between items-center mb-3">
                 <span className="text-xs font-extrabold text-[#4338ca]">💡 Gợi ý từ AI</span>
                 <button
+                  type="button"
                   onClick={onApplySuggestion}
-                  className="text-[10px] font-extrabold uppercase tracking-wide bg-[#6366f1] text-white px-2.5 py-1 rounded-lg hover:brightness-110"
+                  className="text-[10px] font-extrabold uppercase tracking-wide bg-[#6366f1] text-white px-2.5 py-1 rounded-lg hover:brightness-110 cursor-pointer"
                 >
                   Áp dụng tất cả
                 </button>
@@ -365,6 +436,11 @@ const Vocabulary = () => {
   const [savedSearch, setSavedSearch] = useState("");
   const [isSuggesting, setIsSuggesting] = useState(false);
   const [suggestion, setSuggestion] = useState(null);
+  const [suggestError, setSuggestError] = useState("");
+  const [reviewPicker, setReviewPicker] = useState(null);
+  const [flashcardWords, setFlashcardWords] = useState([]);
+  const [smartReviewSession, setSmartReviewSession] = useState(null);
+  const suggestSeqRef = useRef(0);
   const [validationErrors, setValidationErrors] = useState({ topic: "", vocabulary: "" });
   const [comingSoon, setComingSoon] = useState(null);
 
@@ -471,31 +547,55 @@ const Vocabulary = () => {
     return () => window.removeEventListener("vocab-saved", onVocabSaved);
   }, [loadSavedVocabularies]);
 
-  // === AI suggest effect ===
-  useEffect(() => {
-    if (!showAddVocabulary || newVocabulary.word.trim().length < 2) {
+  // === AI suggest helper & auto-lookup effect ===
+  const fetchWordSuggestion = useCallback(async (rawWord) => {
+    const word = String(rawWord ?? "").trim();
+    if (word.length < 2) {
       setSuggestion(null);
+      setSuggestError("");
       return;
     }
-    const timer = setTimeout(async () => {
-      try {
-        setIsSuggesting(true);
-        const word = newVocabulary.word.trim();
-        const res = await suggestVocabAPI(word);
+    const seq = ++suggestSeqRef.current;
+    try {
+      setIsSuggesting(true);
+      setSuggestError("");
+      const res = await suggestVocabAPI(word);
+      if (seq !== suggestSeqRef.current) return;
+      if (res && (res.meaning || res.phonetic || res.example)) {
         setSuggestion(res);
-      } catch (error) {
-        console.error("Failed to get suggestion:", error);
-        if (error.code === "ECONNABORTED" || error.message?.includes("timeout")) {
-          setError("Kết nối AI bị timeout. Vui lòng thử lại hoặc nhập thủ công.");
-        } else {
-          setError("Không thể lấy gợi ý từ AI. Vui lòng nhập thủ công.");
-        }
-      } finally {
+      } else {
+        setSuggestion(null);
+        setSuggestError("AI chưa tìm thấy gợi ý cho từ này — bạn có thể nhập thủ công.");
+      }
+    } catch (error) {
+      if (seq !== suggestSeqRef.current) return;
+      console.error("Failed to get suggestion:", error);
+      setSuggestion(null);
+      if (error.code === "ECONNABORTED" || error.message?.includes("timeout")) {
+        setSuggestError("Kết nối AI bị timeout. Bấm 'Tra AI ngay' để thử lại hoặc nhập thủ công.");
+      } else {
+        setSuggestError("Không thể lấy gợi ý từ AI lúc này. Bạn có thể nhập thủ công.");
+      }
+    } finally {
+      if (seq === suggestSeqRef.current) {
         setIsSuggesting(false);
       }
-    }, 1000);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!showAddVocabulary || newVocabulary.word.trim().length < 2) {
+      suggestSeqRef.current += 1;
+      setSuggestion(null);
+      setSuggestError("");
+      setIsSuggesting(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      fetchWordSuggestion(newVocabulary.word);
+    }, 700);
     return () => clearTimeout(timer);
-  }, [newVocabulary.word, showAddVocabulary]);
+  }, [newVocabulary.word, showAddVocabulary, fetchWordSuggestion]);
 
   const applySuggestion = () => {
     if (suggestion) {
@@ -656,12 +756,48 @@ const Vocabulary = () => {
     resetValidationErrors();
   };
 
-  const handleStartFlashcard = () => {
+  const handleOpenTopicReviewPicker = () => {
     if (vocabularies.length === 0) {
-      alert("Chủ đề này chưa có từ vựng để ôn tập!");
+      message.warning("Chủ đề này chưa có từ vựng để ôn tập!");
       return;
     }
-    setShowFlashcard(true);
+    setReviewPicker({
+      words: vocabularies,
+      distractorPool: savedVocabularies,
+      title: `Chủ đề: ${selectedTopic?.nameTopic || "Từ vựng của bạn"}`,
+    });
+  };
+
+  const handleOpenSavedReviewPicker = () => {
+    const source = filteredSavedVocabularies.length > 0 ? filteredSavedVocabularies : savedVocabularies;
+    if (source.length === 0) {
+      message.warning("Bạn chưa có từ vựng nào để ôn tập!");
+      return;
+    }
+    setReviewPicker({
+      words: source,
+      distractorPool: savedVocabularies,
+      title: `Từ vựng đã lưu (${source.length} từ)`,
+    });
+  };
+
+  const handleSelectReviewMode = (modeId) => {
+    if (!reviewPicker) return;
+    const ctx = reviewPicker;
+    setReviewPicker(null);
+
+    if (modeId === "flashcard") {
+      setFlashcardWords(ctx.words);
+      setShowFlashcard(true);
+      return;
+    }
+
+    setSmartReviewSession({
+      words: ctx.words,
+      distractorPool: ctx.distractorPool,
+      title: ctx.title,
+      modeFilter: modeId,
+    });
   };
 
   const handleReviewAnswer = async (idVocab, quality) => {
@@ -691,17 +827,35 @@ const Vocabulary = () => {
 
   // === Compute derived stats ===
   const totalLearned = (vocabStats?.tier1Progress?.mastered || 0) + (vocabStats?.tier2Progress?.mastered || 0);
-  const totalAvailable = (vocabStats?.tier1Progress?.total || 0) + (vocabStats?.tier2Progress?.total || 0);
-  const overallPct = totalAvailable > 0 ? Math.round((totalLearned / totalAvailable) * 100) : 0;
   const dueCount = dailySession?.dueCount || 0;
   const newCount = dailySession?.newCount || 0;
 
-  // === Practice mode (full-screen routes) — chỉ truy cập từ tab Luyện tập ===
+  // === Practice mode (full-screen routes) — chỉ truy cập từ tab Luyện tập / Chủ đề / Đã lưu ===
+  if (smartReviewSession) {
+    const closeSmartReview = () => {
+      setSmartReviewSession(null);
+      loadSavedVocabularies();
+    };
+    return (
+      <PracticeWrapper onBack={closeSmartReview}>
+        <SmartVocabReview
+          words={smartReviewSession.words}
+          distractorPool={smartReviewSession.distractorPool}
+          title={smartReviewSession.title}
+          modeFilter={smartReviewSession.modeFilter || "mixed"}
+          onComplete={closeSmartReview}
+        />
+      </PracticeWrapper>
+    );
+  }
   if (practiceMode === "fill") {
     return <PracticeWrapper onBack={handleBackFromPractice}><FillInPractice count={20} onComplete={handleBackFromPractice} /></PracticeWrapper>;
   }
   if (practiceMode === "multiple") {
     return <PracticeWrapper onBack={handleBackFromPractice}><MultipleChoicePractice count={20} onComplete={handleBackFromPractice} /></PracticeWrapper>;
+  }
+  if (practiceMode === "dictation") {
+    return <PracticeWrapper onBack={handleBackFromPractice}><DictationPractice count={15} onComplete={handleBackFromPractice} /></PracticeWrapper>;
   }
   if (practiceMode === "review") {
     return <PracticeWrapper onBack={handleBackFromPractice}><FillInPractice count={20} onComplete={handleBackFromPractice} /></PracticeWrapper>;
@@ -766,9 +920,10 @@ const Vocabulary = () => {
               <h2 className="text-lg font-black text-slate-800 dark:text-white mb-3" style={{ fontFamily: "Nunito, sans-serif" }}>
                 Chế độ luyện tập
               </h2>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <PracticeModeCard icon="✍️" title="Điền từ" desc="Điền từ vào câu hoàn chỉnh từ ngữ cảnh." count="15 câu · 6 phút" gradient="from-[#06b6d4] to-[#0891b2]" accent="bg-[#06b6d4]" onClick={() => navigate("/vocabulary?mode=fill")} />
                 <PracticeModeCard icon="📝" title="Trắc nghiệm" desc="Chọn đáp án đúng trong 4 lựa chọn." count="20 câu · 8 phút" gradient="from-[#a855f7] to-[#7e22ce]" accent="bg-[#a855f7]" onClick={() => navigate("/vocabulary?mode=multiple")} />
+                <PracticeModeCard icon="🎧" title="Nghe chính tả" desc="Nghe phát âm UK/US và gõ đúng chính tả từng chữ." count="15 câu · 5 phút" gradient="from-[#f43f5e] to-[#e11d48]" accent="bg-[#f43f5e]" onClick={() => navigate("/vocabulary?mode=dictation")} />
                 <PracticeModeCard icon="🧩" title="Cloze" desc="Điền từ vào đoạn văn theo chủ đề." count="3 cloze · 5 phút" gradient="from-[#10b981] to-[#047857]" accent="bg-[#10b981]" onClick={() => navigate("/vocab-daily?intent=cloze")} />
               </div>
             </section>
@@ -841,8 +996,16 @@ const Vocabulary = () => {
                   />
                 </div>
                 <button
+                  type="button"
+                  onClick={handleOpenSavedReviewPicker}
+                  disabled={savedVocabularies.length === 0}
+                  className="px-4 py-2.5 bg-gradient-to-br from-[#f59e0b] to-[#d97706] text-white rounded-2xl font-extrabold uppercase tracking-wide text-xs flex items-center gap-1.5 shadow-[0_3px_0_#b45309] active:translate-y-[1px] active:shadow-[0_2px_0_#b45309] transition-all disabled:opacity-40 cursor-pointer"
+                >
+                  <Sparkles size={16} /> Ôn tập
+                </button>
+                <button
                   onClick={() => { setTab("topics"); }}
-                  className="px-4 py-2.5 bg-gradient-to-br from-[#6366f1] to-[#a855f7] text-white rounded-2xl font-extrabold uppercase tracking-wide text-xs flex items-center gap-1.5 shadow-[0_3px_0_#4338ca] active:translate-y-[1px] active:shadow-[0_2px_0_#4338ca] transition-all"
+                  className="px-4 py-2.5 bg-gradient-to-br from-[#6366f1] to-[#a855f7] text-white rounded-2xl font-extrabold uppercase tracking-wide text-xs flex items-center gap-1.5 shadow-[0_3px_0_#4338ca] active:translate-y-[1px] active:shadow-[0_2px_0_#4338ca] transition-all cursor-pointer"
                 >
                   <Plus size={16} /> Thêm từ
                 </button>
@@ -978,8 +1141,9 @@ const Vocabulary = () => {
                       <Plus size={16} /> Thêm
                     </button>
                     <button
-                      onClick={handleStartFlashcard}
-                      className="px-4 py-2.5 bg-gradient-to-br from-[#f59e0b] to-[#d97706] text-white rounded-2xl font-extrabold uppercase tracking-wide text-xs flex items-center gap-1.5 shadow-[0_3px_0_#b45309] active:translate-y-[1px] active:shadow-[0_2px_0_#b45309] transition-all"
+                      type="button"
+                      onClick={handleOpenTopicReviewPicker}
+                      className="px-4 py-2.5 bg-gradient-to-br from-[#f59e0b] to-[#d97706] text-white rounded-2xl font-extrabold uppercase tracking-wide text-xs flex items-center gap-1.5 shadow-[0_3px_0_#b45309] active:translate-y-[1px] active:shadow-[0_2px_0_#b45309] transition-all cursor-pointer"
                     >
                       <Sparkles size={16} /> Ôn tập
                     </button>
@@ -1069,12 +1233,17 @@ const Vocabulary = () => {
           mode="add"
           value={newVocabulary}
           setValue={setNewVocabulary}
-          onClose={handleCloseAddVocabulary}
+          onClose={() => {
+            setSuggestError("");
+            handleCloseAddVocabulary();
+          }}
           onSubmit={handleAddVocabulary}
           error={validationErrors.vocabulary}
           isSuggesting={isSuggesting}
           suggestion={suggestion}
+          suggestError={suggestError}
           onApplySuggestion={applySuggestion}
+          onManualSuggest={() => fetchWordSuggestion(newVocabulary.word)}
         />
       )}
 
@@ -1092,7 +1261,54 @@ const Vocabulary = () => {
         />
       )}
 
-      <FlashcardModal isOpen={showFlashcard} onClose={() => setShowFlashcard(false)} vocabularies={vocabularies} user={user} submitReview={true} />
+      <AppModal
+        open={Boolean(reviewPicker)}
+        onClose={() => setReviewPicker(null)}
+        title="Chọn chế độ ôn tập"
+        subtitle={
+          reviewPicker
+            ? `${reviewPicker.title} · ${reviewPicker.words.length} từ vựng`
+            : ""
+        }
+        icon="✨"
+        size="lg"
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {REVIEW_MODE_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => handleSelectReviewMode(opt.id)}
+              className={`group text-left p-4 rounded-2xl border-2 transition-all cursor-pointer ${opt.accent}`}
+            >
+              <div className="flex items-start justify-between gap-2 mb-1.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-xl leading-none">{opt.icon}</span>
+                  <span className="text-sm font-black text-[#1e1b4b] group-hover:text-[#4338ca]">
+                    {opt.title}
+                  </span>
+                </div>
+                {opt.badge && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#6366f1] text-white text-[10px] font-extrabold uppercase tracking-wide shrink-0">
+                    {opt.badge}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-[#475569] leading-relaxed">
+                {opt.desc}
+              </p>
+            </button>
+          ))}
+        </div>
+      </AppModal>
+
+      <FlashcardModal
+        isOpen={showFlashcard}
+        onClose={() => setShowFlashcard(false)}
+        vocabularies={flashcardWords.length > 0 ? flashcardWords : vocabularies}
+        user={user}
+        submitReview={true}
+      />
       <ComingSoonModal isOpen={!!comingSoon} featureName={comingSoon ? `Chế độ ${comingSoon}` : null} onClose={() => setComingSoon(null)} />
     </div>
   );

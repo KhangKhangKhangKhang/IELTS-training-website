@@ -67,13 +67,61 @@ export const deleteVocabAPI = async (idVocab, idUser) => {
   return res.data;
 };
 
-// suggest vocab
+// suggest vocab (POST /vocabulary/suggest + automatic polling when queued)
+const normalizeSuggestPayload = (raw) => {
+  if (!raw || typeof raw !== "object") return null;
+  const typeRaw = String(raw.VocabType ?? raw.loaiTuVung ?? "").trim().toUpperCase();
+  const typeMap = { ADJ: "ADJECTIVE", ADV: "ADVERB", N: "NOUN", V: "VERB" };
+  const VocabType = typeMap[typeRaw] || typeRaw || "";
+  const levelRaw = String(raw.level ?? "").trim().toUpperCase();
+  const levelMap = {
+    A1: "Low",
+    A2: "Low",
+    LOW: "Low",
+    B1: "Mid",
+    B2: "Mid",
+    MID: "Mid",
+    C1: "High",
+    C2: "High",
+    HIGH: "High",
+  };
+  return {
+    word: raw.word ?? "",
+    phonetic: raw.phonetic ?? "",
+    meaning: raw.meaning ?? "",
+    example: raw.example ?? "",
+    VocabType,
+    level: levelMap[levelRaw] || raw.level || "",
+  };
+};
+
 export const suggestVocabAPI = async (word) => {
   try {
-    const response = await API.get(
-      `/vocabulary/suggest/${encodeURIComponent(word)}`
+    const trimmed = String(word ?? "").trim();
+    if (!trimmed) return null;
+    const response = await API.post(
+      "/vocabulary/suggest",
+      { word: trimmed },
+      { timeout: 25000 }
     );
-    return response.data;
+    const body = response.data;
+    if (body?.status === 200 && body?.data) {
+      return normalizeSuggestPayload(body.data);
+    }
+    if (body?.status === 202 && body?.jobId) {
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        const pollRes = await API.get(
+          `/vocabulary/suggest/result/${encodeURIComponent(body.jobId)}`,
+          { params: { word: trimmed }, timeout: 10000 }
+        );
+        if (pollRes.data?.status === 200 && pollRes.data?.data) {
+          return normalizeSuggestPayload(pollRes.data.data);
+        }
+      }
+      return null;
+    }
+    return normalizeSuggestPayload(body?.data ?? body);
   } catch (error) {
     console.error("Error suggesting vocabulary:", error);
     throw error;

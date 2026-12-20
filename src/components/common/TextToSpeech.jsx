@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Button, Tooltip } from "antd";
+import { Button, Tooltip, message } from "antd";
 import { SoundOutlined, LoadingOutlined } from "@ant-design/icons";
 
 /**
@@ -79,7 +79,7 @@ const TextToSpeech = ({
 
         // Kiểm tra browser support
         if (!window.speechSynthesis) {
-            alert("Trình duyệt của bạn không hỗ trợ Text-to-Speech");
+            message.warning("Trình duyệt của bạn không hỗ trợ Text-to-Speech");
             return;
         }
 

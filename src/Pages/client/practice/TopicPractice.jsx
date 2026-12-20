@@ -1,11 +1,13 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Spin, message } from "antd";
 import { ArrowLeft, BookOpen, Brain, FileText, ListChecks } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion"; // eslint-disable-line no-unused-vars
 import { useAuth } from "@/context/authContext";
 import { getPracticeTopicsAPI, getTopicSeedsAPI } from "@/services/apiTopic";
 import { getClozePassagesAPI } from "@/services/apiCloze";
+import { completeTaskAPI, getStudyPlanAPI } from "@/services/apiStudyPlanner";
+import { getStudyDateKey } from "@/lib/studyPlannerState";
 import ClozeTabContent from "@/components/cloze/ClozeTabContent";
 import VocabTabContent from "./VocabTabContent";
 
@@ -19,8 +21,85 @@ const TABS = [
 const TopicPractice = () => {
   const { idTopic } = useParams();
   const [searchParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const plannerMarkedRef = useRef(false);
+
+  const resolvePlannerTaskContext = useCallback(() => {
+    const state = location.state;
+    if (state?.plannerTaskType && (!state.idTopic || state.idTopic === idTopic)) {
+      return {
+        taskType: state.plannerTaskType,
+        taskId: state.plannerTaskId || `topic-${idTopic}`,
+      };
+    }
+    if (typeof sessionStorage !== "undefined") {
+      try {
+        const raw = sessionStorage.getItem("planner_active_topic_task");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (
+            parsed?.plannerTaskType &&
+            parsed?.idTopic === idTopic &&
+            parsed?.dateKey === getStudyDateKey()
+          ) {
+            return {
+              taskType: parsed.plannerTaskType,
+              taskId: parsed.plannerTaskId || `topic-${idTopic}`,
+            };
+          }
+        }
+      } catch {
+        // ignore invalid storage
+      }
+    }
+    return null;
+  }, [location.state, idTopic]);
+
+  const markPlannerTopicTaskCompleted = useCallback(async () => {
+    if (plannerMarkedRef.current || !user?.idUser || !idTopic) return;
+    plannerMarkedRef.current = true;
+    try {
+      let ctx = resolvePlannerTaskContext();
+
+      // Fallback: even if user opened /vocab-daily/topic/:idTopic directly, check if
+      // today's Study Planner has a task pointing to this exact topic.
+      if (!ctx) {
+        const planRes = await getStudyPlanAPI(user.idUser).catch(() => null);
+        const dailyTasks = planRes?.dailyTasks ?? planRes?.data?.dailyTasks ?? [];
+        const matched = dailyTasks.find(
+          (t) =>
+            !t.completed &&
+            (t.routeParams?.idTopic === idTopic ||
+              t.route === `/vocab-daily/topic/${idTopic}`),
+        );
+        if (matched?.type) {
+          ctx = { taskType: matched.type, taskId: matched.id || `topic-${idTopic}` };
+        }
+      }
+
+      if (!ctx?.taskType) {
+        plannerMarkedRef.current = false;
+        return;
+      }
+
+      await completeTaskAPI(ctx.taskId, true, ctx.taskType);
+      if (typeof sessionStorage !== "undefined") {
+        try {
+          sessionStorage.removeItem("planner_active_topic_task");
+        } catch {
+          // ignore
+        }
+      }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("test-submitted"));
+      }
+      message.success("🎉 Đã tự động đánh dấu hoàn thành nhiệm vụ lộ trình hôm nay!");
+    } catch {
+      plannerMarkedRef.current = false;
+    }
+  }, [user?.idUser, idTopic, resolvePlannerTaskContext]);
 
   const initialTab = (() => {
     const t = searchParams.get("tab");
@@ -36,7 +115,6 @@ const TopicPractice = () => {
   const [clozePassages, setClozePassages] = useState([]);
   const [clozeLoading, setClozeLoading] = useState(false);
   const [, setActivePassage] = useState(null);
-  const [, setPanelKey] = useState(0);
 
   useEffect(() => {
     if (!user?.idUser) return;
@@ -115,17 +193,6 @@ const TopicPractice = () => {
     return out;
   }, [seeds]);
 
-  const handleClozeStart = (passage) => {
-    // Legacy handler — kept so existing callers don't break, but the cloze
-    // tab now owns its own list/player state via ClozeTabContent.
-    setActivePassage(passage);
-    setPanelKey((k) => k + 1);
-  };
-
-  const handleClozeExit = () => {
-    setActivePassage(null);
-  };
-
   if (loadingTopic) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -200,6 +267,7 @@ const TopicPractice = () => {
                   passages={clozePassages}
                   loading={clozeLoading}
                   wordBank={wordBank}
+                  onPassageCompleted={markPlannerTopicTaskCompleted}
                 />
               </motion.div>
             ) : (
@@ -215,6 +283,7 @@ const TopicPractice = () => {
                   mode={activeMode}
                   loading={loadingSeeds}
                   topicName={topic.nameTopic}
+                  onSessionComplete={markPlannerTopicTaskCompleted}
                 />
               </motion.div>
             )}

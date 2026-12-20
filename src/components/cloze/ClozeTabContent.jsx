@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence } from "framer-motion";
 import { Spin, message } from "antd";
 import { ArrowLeft, Check, RotateCcw } from "lucide-react";
 import {
@@ -288,7 +288,12 @@ function PlayerCard({
  *   - loading: boolean — shows spinner in list view while passages fetch.
  *   - wordBank: string[] — chips shown below the player for tap-to-fill UX.
  */
-const ClozeTabContent = ({ passages = [], loading = false, wordBank = [] }) => {
+const ClozeTabContent = ({
+  passages = [],
+  loading = false,
+  wordBank = [],
+  onPassageCompleted,
+}) => {
   const [view, setView] = useState("list"); // 'list' | 'player'
   const [activeFilter, setActiveFilter] = useState("all");
   const [selectedPassage, setSelectedPassage] = useState(null);
@@ -403,6 +408,7 @@ const ClozeTabContent = ({ passages = [], loading = false, wordBank = [] }) => {
       const r = await submitClozeAttemptAPI(attempt.idClozeAttempt, formatted);
       const payload = r?.data ?? r;
       setResult(payload);
+      onPassageCompleted?.(payload);
     } catch {
       message.error("Không thể nộp bài");
     } finally {
