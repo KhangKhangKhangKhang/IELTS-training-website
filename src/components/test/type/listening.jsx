@@ -9,6 +9,7 @@ import {
   MenuUnfoldOutlined,
 } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
+import { examDurationSeconds } from "@/lib/examAttempt";
 import QuestionRenderer from "../Detail/QuestionRenderer";
 import SimpleResultModal from "../SimpleResultModal";
 import TestNavigationPanel from "../TestNavigationPanel";
@@ -107,7 +108,9 @@ const Listening = ({ idTest, initialTestResult, duration, previewMode = false })
   );
 
   // Timer & Submission
-  const [timeLeft, setTimeLeft] = useState((duration || 40) * 60);
+  const [timeLeft, setTimeLeft] = useState(() =>
+    examDurationSeconds({ duration }, 40)
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingRef = useRef(false);
 
@@ -479,7 +482,10 @@ const Listening = ({ idTest, initialTestResult, duration, previewMode = false })
   if (loading)
     return (
       <div className="py-20 text-center">
-        <Spin size="large" tip="Đang tải dữ liệu..." />
+        <div className="flex flex-col items-center gap-2">
+          <Spin size="large" />
+          <span className="text-xs font-semibold text-slate-500">Đang tải dữ liệu...</span>
+        </div>
       </div>
     );
   if (!test)
@@ -737,7 +743,10 @@ const Listening = ({ idTest, initialTestResult, duration, previewMode = false })
           <div className={`flex-1 relative min-h-[400px] transition-all duration-300`}>
             {isPartLoading && !cachedPart && (
               <div className="absolute inset-0 z-10 bg-slate-900/60 backdrop-blur-[1px] flex items-start justify-center pt-20">
-                <Spin size="large" tip="Đang tải câu hỏi..." />
+                <div className="flex flex-col items-center gap-2">
+                  <Spin size="large" />
+                  <span className="text-xs font-semibold text-slate-500">Đang tải câu hỏi...</span>
+                </div>
               </div>
             )}
 

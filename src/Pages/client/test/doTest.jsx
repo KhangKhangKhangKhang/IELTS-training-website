@@ -212,7 +212,6 @@ const DoTest = () => {
     testData: testDataMagicpath,
     testResultId: testResultId || undefined,
     startedAt: attempt?.startedAt,
-    key: testResultId,
     userId: user?.idUser,
     onSubmitSuccess: handleSubmitSuccess,
   };
@@ -220,14 +219,14 @@ const DoTest = () => {
   if (resolvedType === "LISTENING") {
     return (
       <Suspense fallback={<div className="text-center py-12"><Spin size="large" /></div>}>
-        <IELTSListeningTestScreen {...commonProps} initialAnswers={initialAnswersForMagicpath} />
+        <IELTSListeningTestScreen key={testResultId} {...commonProps} initialAnswers={initialAnswersForMagicpath} />
       </Suspense>
     );
   }
   if (resolvedType === "READING") {
     return (
       <Suspense fallback={<div className="text-center py-12"><Spin size="large" /></div>}>
-        <IELTSReadingTestScreen {...commonProps} initialAnswers={initialAnswersForMagicpath} />
+        <IELTSReadingTestScreen key={testResultId} {...commonProps} initialAnswers={initialAnswersForMagicpath} />
       </Suspense>
     );
   }
@@ -235,6 +234,7 @@ const DoTest = () => {
     return (
       <Suspense fallback={<div className="text-center py-12"><Spin size="large" /></div>}>
         <IELTSWritingTestScreen
+          key={testResultId}
           {...commonProps}
           writingTasks={writingTasks}
           initialAnswers={initialAnswersForMagicpath}
@@ -245,7 +245,7 @@ const DoTest = () => {
   if (resolvedType === "SPEAKING") {
     return (
       <Suspense fallback={<div className="text-center py-12"><Spin size="large" /></div>}>
-        <IELTSSpeakingTestScreen {...commonProps} />
+        <IELTSSpeakingTestScreen key={testResultId} {...commonProps} />
       </Suspense>
     );
   }

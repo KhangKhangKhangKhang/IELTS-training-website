@@ -62,8 +62,8 @@ const stripQuestionIdFromCreatePayload = (question) => {
   return rest;
 };
 
-export const getAPITest = async () => {
-  const res = await API.get("/test/get-all-test");
+export const getAPITest = async (params) => {
+  const res = await API.get("/test/get-all-test", params ? { params } : undefined);
   return res.data;
 };
 

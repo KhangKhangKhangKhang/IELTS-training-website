@@ -5,7 +5,7 @@ import { toast } from 'react-toastify';
 import PartTab from './PartTab';
 import QuestionNavigator from './QuestionNavigator';
 import QuestionPartScreen from './QuestionPartScreen';
-import { mergeSpeakingRecordings } from './speakingAudio';
+import { prepareSpeakingPartAudio } from './speakingAudio';
 
 const TONE_STYLES = {
   indigo: 'bg-[#6366f1] text-white shadow-[0_4px_0_#4338ca] hover:brightness-110',
@@ -187,14 +187,23 @@ export const IELTSSpeakingTestScreen = ({ testData, testResultId, userId, onSubm
     submittingRef.current = true;
     setSubmitting(true);
     try {
+      const entries = Object.entries(recordings)
+        .map(([part, clips]) => [part, Object.values(clips)])
+        .filter(([, orderedClips]) => orderedClips.length > 0);
+
+      const preparedParts = await Promise.all(
+        entries.map(async ([part, orderedClips]) => ({
+          part,
+          ...(await prepareSpeakingPartAudio(orderedClips, part)),
+        })),
+      );
+
       const formData = new FormData();
-      for (const [part, clips] of Object.entries(recordings)) {
-        const orderedClips = Object.values(clips);
-        if (!orderedClips.length) continue;
-        formData.append(`${part}Audio`, await mergeSpeakingRecordings(orderedClips), `${part}.wav`);
+      for (const { part, blob, filename } of preparedParts) {
+        formData.append(`${part}Audio`, blob, filename);
       }
       const result = await finishSpeakingTest(testResultId, userId, formData);
-      toast.success('Nộp bài thành công!');
+      toast.success('Đã nộp bài! Đang chuyển sang phòng chấm AI...');
       try {
         const { notifyTestSubmitted } = await import('@/lib/testEvents');
         notifyTestSubmitted({ skillType: 'SPEAKING' });
@@ -217,7 +226,22 @@ export const IELTSSpeakingTestScreen = ({ testData, testResultId, userId, onSubm
   }
 
   return (
-    <div className="min-h-screen w-full bg-[#fafafc] flex flex-col">
+    <div className="min-h-screen w-full bg-[#fafafc] flex flex-col relative">
+      {submitting && (
+        <div className="fixed inset-0 z-50 bg-[#1e1b4b]/55 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_6px_0_#e6e6ed,0_20px_50px_rgba(30,27,75,0.28)] max-w-sm w-full p-7 text-center">
+            <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-[#6366f1] to-[#a855f7] shadow-[0_4px_0_#4338ca] flex items-center justify-center text-3xl animate-bounce">
+              🦉
+            </div>
+            <h3 className="text-lg font-black text-[#1e1b4b] mb-1.5" style={{ fontFamily: 'Nunito' }}>
+              Đang gửi bài nói lên AI...
+            </h3>
+            <p className="text-xs font-semibold text-[#64748b] leading-relaxed">
+              Hệ thống đang đóng gói bản ghi âm và chuyển bạn sang màn hình chấm điểm AI ngay lập tức.
+            </p>
+          </div>
+        </div>
+      )}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b-2 border-[#e6e6ed]">
         <div className="max-w-[1440px] mx-auto px-6 py-3 flex items-center gap-4 flex-wrap">
           <div className="flex items-center gap-3">

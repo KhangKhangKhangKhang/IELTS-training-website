@@ -7,7 +7,7 @@ import {
   normalizeTestResultDataForLegacy,
 } from "../src/services/contractAdapters.js";
 import { buildAnswersMapForMagicpath, toMagicpathShape } from "../src/services/magicpathAdapter.js";
-import { toggleExamChoice, remainingExamSeconds, examDurationSeconds, examAttemptPath } from "../src/lib/examAttempt.js";
+import { toggleExamChoice, remainingExamSeconds, examDurationSeconds, examDurationMinutes, examAttemptPath } from "../src/lib/examAttempt.js";
 
 test("single and two-option answers produce arrays of selected indexes", () => {
   const single = toggleExamChoice([1], 2, 1);
@@ -64,4 +64,8 @@ test("attempt URL identifies the exact resumable attempt and normalizes old dura
   assert.equal(examAttemptPath("old/test + retake"), "/doTest?attempt=old%2Ftest%20%2B%20retake");
   assert.equal(examDurationSeconds({ duration: 2400 }, 60), 2400);
   assert.equal(examDurationSeconds({ duration: 40 }, 60), 2400);
+  assert.equal(examDurationMinutes({ duration: 1800 }), 30);
+  assert.equal(examDurationMinutes({ duration: 3600 }), 60);
+  assert.equal(examDurationMinutes({ duration: 40 }), 40);
+  assert.equal(examDurationMinutes({}), null);
 });

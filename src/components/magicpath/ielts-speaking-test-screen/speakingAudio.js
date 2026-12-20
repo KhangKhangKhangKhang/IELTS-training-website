@@ -51,3 +51,24 @@ export async function mergeSpeakingRecordings(recordings) {
     await context.close();
   }
 }
+
+const DIRECT_UPLOAD_MIME_EXT = {
+  'audio/webm': 'webm',
+  'audio/ogg': 'ogg',
+  'audio/mpeg': 'mp3',
+  'audio/mp3': 'mp3',
+  'audio/wav': 'wav',
+};
+
+export async function prepareSpeakingPartAudio(recordings, part) {
+  if (recordings.length === 1) {
+    const single = recordings[0];
+    const baseMime = String(single?.type || '').split(';')[0].trim().toLowerCase();
+    const ext = DIRECT_UPLOAD_MIME_EXT[baseMime];
+    if (ext) {
+      return { blob: single, filename: `${part}.${ext}` };
+    }
+  }
+  const merged = await mergeSpeakingRecordings(recordings);
+  return { blob: merged, filename: `${part}.wav` };
+}

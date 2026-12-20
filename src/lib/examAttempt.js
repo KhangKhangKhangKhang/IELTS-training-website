@@ -10,6 +10,16 @@ export function examDurationSeconds(testData, fallbackMinutes) {
   return (Number(testData?.durationMinutes) || fallbackMinutes) * 60;
 }
 
+export function examDurationMinutes(testData, fallbackMinutes = 0) {
+  const rawDuration = Number(testData?.duration);
+  if (rawDuration > 0) {
+    return rawDuration > 200 ? Math.round(rawDuration / 60) : rawDuration;
+  }
+  const explicitMinutes = Number(testData?.durationMinutes);
+  if (explicitMinutes > 0) return explicitMinutes;
+  return fallbackMinutes > 0 ? fallbackMinutes : null;
+}
+
 export function remainingExamSeconds(startedAt, totalSeconds, now = Date.now()) {
   const started = Date.parse(startedAt);
   if (!Number.isFinite(started)) return totalSeconds;

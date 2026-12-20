@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { motion } from 'framer-motion';
 import { examDurationSeconds } from '@/lib/examAttempt';
 import { useExamCountdown } from '@/lib/useExamCountdown';
 import { getWritingDraftAPI, saveWritingDraftAPI } from '@/services/apiWriting';
