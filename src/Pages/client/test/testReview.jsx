@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { Modal, message, Spin } from "antd";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/context/authContext";
 import { getAPITest } from "@/services/apiTest";
 import { examAttemptPath } from "@/lib/examAttempt";
@@ -8,6 +8,7 @@ import { StartTestAPI, getBestBandByTestAPI } from "@/services/apiDoTest";
 import {
   IELTSTestDiscoveryScreen,
 } from "@/components/magicpath/ielts-test-discovery-screen/IELTSTestDiscoveryScreen";
+import TestHistoryPanel from "@/components/test/TestHistoryPanel";
 import {
   mapTestTypeToSkill,
   mapLevelToDiff,
@@ -18,16 +19,64 @@ import {
   setCachedUserStats,
 } from "@/components/test/testDiscoveryUtils";
 
+const VALID_SKILLS = new Set(["all", "reading", "listening", "writing", "speaking"]);
+
 const TestPage = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
 
-  // UI filter state (lives at the page level so the design component can
-  // remain a controlled, presentational piece).
-  const [skill, setSkill] = useState("all");
+  const initialTabParam = searchParams.get("tab") === "history" ? "history" : "catalog";
+  const initialSkillParam = (searchParams.get("skill") || "all").toLowerCase();
+  const initialFocusPartParam = searchParams.get("focusPart") || searchParams.get("part") || "";
+  const initialQuestionTypeParam = (searchParams.get("questionType") || "all").toUpperCase();
+  const initialHighlightTestParam = searchParams.get("highlightTest") || "";
+
+  const [activePageTab, setActivePageTab] = useState(initialTabParam);
+  const [historyCount, setHistoryCount] = useState(null);
+
+  // UI filter state (initialized from URL query params so StudyPlanner links land directly on matching tests)
+  const [skill, setSkillState] = useState(
+    VALID_SKILLS.has(initialSkillParam) ? initialSkillParam : "all"
+  );
   const [diff, setDiff] = useState("all");
+  const [focusPart, setFocusPart] = useState(
+    ["1", "2", "3", "4"].includes(initialFocusPartParam) ? initialFocusPartParam : ""
+  );
+  const [questionType, setQuestionType] = useState(
+    initialQuestionTypeParam && initialQuestionTypeParam !== "ALL"
+      ? initialQuestionTypeParam
+      : "all"
+  );
+  const [highlightedTestId, setHighlightedTestId] = useState(initialHighlightTestParam);
   const [search, setSearch] = useState("");
   const [view, setView] = useState("grid");
+
+  // Keep query params synchronized cleanly when user switches skill/questionType
+  const setSkill = (nextSkill) => {
+    setSkillState(nextSkill);
+    // Reset incompatible sub-filters when switching skill
+    setFocusPart("");
+    setQuestionType("all");
+    setHighlightedTestId("");
+  };
+
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (activePageTab === "history") {
+      next.set("tab", "history");
+    } else {
+      if (skill !== "all") next.set("skill", skill);
+      if (questionType !== "all") next.set("questionType", questionType);
+      if (focusPart) next.set("focusPart", focusPart);
+      if (highlightedTestId) next.set("highlightTest", highlightedTestId);
+    }
+    const nextStr = next.toString();
+    const curStr = searchParams.toString();
+    if (nextStr !== curStr) {
+      setSearchParams(next, { replace: true });
+    }
+  }, [activePageTab, skill, focusPart, questionType, highlightedTestId, searchParams, setSearchParams]);
 
   // Data state
   const [exams, setExams] = useState([]);
@@ -48,7 +97,7 @@ const TestPage = () => {
     const fetchExams = async () => {
       setLoading(true);
       try {
-        const res = await getAPITest();
+        const res = await getAPITest({ limit: 100 });
         if (!cancelled) setExams(res?.data || []);
       } catch (error) {
         console.error("Lỗi tải dữ liệu:", error);
@@ -101,13 +150,21 @@ const TestPage = () => {
   // Map raw exam objects → DiscoveryTestItem shape the design component
   // expects. Memoized so the filter bar / typing in the search box
   // doesn't re-map the entire list on every keystroke.
+  const playableExams = useMemo(() => {
+    return (exams || []).filter((e) => {
+      if (!Array.isArray(e.partSummary)) return true;
+      const total = e.partSummary.reduce((sum, p) => sum + (p?.totalQuestions || 0), 0);
+      return total > 0;
+    });
+  }, [exams]);
+
   const recentIds = useMemo(
-    () => computeRecentIds(exams, 5),
-    [exams]
+    () => computeRecentIds(playableExams, 5),
+    [playableExams]
   );
 
   const discoveryTests = useMemo(() => {
-    return (exams || []).map((e) => {
+    return playableExams.map((e) => {
       const stats = userStatsById[e.idTest];
       const dur = formatDuration(e.duration);
       return {
@@ -125,11 +182,14 @@ const TestPage = () => {
           ? new Date(stats.lastFinishedAt).toISOString()
           : null,
         isNew: recentIds.has(e.idTest || e.id),
+        questionTypes: Array.isArray(e.questionTypes) ? e.questionTypes : [],
+        questionTypeCounts: e.questionTypeCounts || {},
+        partSummary: Array.isArray(e.partSummary) ? e.partSummary : [],
       };
     });
-  }, [exams, userStatsById, recentIds]);
+  }, [playableExams, userStatsById, recentIds]);
 
-  const counts = useMemo(() => getSkillCounts(exams), [exams]);
+  const counts = useMemo(() => getSkillCounts(playableExams), [playableExams]);
 
   // === Confirm flow (unchanged from previous page) =====================
   const handleStartClick = (test) => {
@@ -172,10 +232,69 @@ const TestPage = () => {
 
   // === Render =========================================================
   return (
-    <div className="relative">
-      {loading && exams.length === 0 ? (
-        <div className="min-h-screen flex items-center justify-center bg-[#fafafc]">
-          <Spin size="large" tip="Đang tải đề thi..." />
+    <div className="relative min-h-screen bg-[#fafafc]">
+      {/* Top-level 2-Tab Bar: Kho đề thi | Lịch sử làm bài */}
+      <div className="max-w-7xl mx-auto px-6 pt-5">
+        <div className="inline-flex items-center gap-1.5 bg-white p-1.5 rounded-2xl border-2 border-[#e6e6ed] shadow-[0_3px_0_#e6e6ed]">
+          <button
+            type="button"
+            onClick={() => setActivePageTab("catalog")}
+            className={`px-4 py-2 rounded-xl text-sm font-extrabold transition-all flex items-center gap-2 ${
+              activePageTab === "catalog"
+                ? "bg-[#6366f1] text-white shadow-[0_3px_0_#4338ca]"
+                : "text-[#64748b] hover:text-[#1e1b4b] hover:bg-[#f8fafc]"
+            }`}
+          >
+            <span>📚 Kho đề thi</span>
+            {exams.length > 0 && (
+              <span
+                className={`px-2 py-0.5 rounded-lg text-[11px] font-black ${
+                  activePageTab === "catalog"
+                    ? "bg-white/20 text-white"
+                    : "bg-[#f1f5f9] text-[#475569]"
+                }`}
+              >
+                {exams.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActivePageTab("history")}
+            className={`px-4 py-2 rounded-xl text-sm font-extrabold transition-all flex items-center gap-2 ${
+              activePageTab === "history"
+                ? "bg-[#6366f1] text-white shadow-[0_3px_0_#4338ca]"
+                : "text-[#64748b] hover:text-[#1e1b4b] hover:bg-[#f8fafc]"
+            }`}
+          >
+            <span>📜 Lịch sử làm bài</span>
+            {historyCount != null && (
+              <span
+                className={`px-2 py-0.5 rounded-lg text-[11px] font-black ${
+                  activePageTab === "history"
+                    ? "bg-white/20 text-white"
+                    : "bg-[#f1f5f9] text-[#475569]"
+                }`}
+              >
+                {historyCount}
+              </span>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {activePageTab === "history" ? (
+        <main className="max-w-7xl mx-auto px-6 py-5">
+          <TestHistoryPanel
+            onExploreTests={() => setActivePageTab("catalog")}
+            onCountChange={setHistoryCount}
+          />
+        </main>
+      ) : loading && exams.length === 0 ? (
+        <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 bg-[#fafafc]">
+          <Spin size="large" />
+          <span className="text-sm font-semibold text-[#64748b]">Đang tải đề thi...</span>
         </div>
       ) : (
         <IELTSTestDiscoveryScreen
@@ -187,6 +306,11 @@ const TestPage = () => {
           setSkill={setSkill}
           diff={diff}
           setDiff={setDiff}
+          focusPart={focusPart}
+          onClearFocusPart={() => setFocusPart("")}
+          highlightedTestId={highlightedTestId}
+          questionType={questionType}
+          setQuestionType={setQuestionType}
           search={search}
           setSearch={setSearch}
           view={view}
