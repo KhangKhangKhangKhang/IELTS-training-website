@@ -15,12 +15,22 @@ import { IELTSTeacherGradingQueue } from "@/components/magicpath/ielts-teacher-g
 // Normalize raw ticket → canvas shape.
 // Raw keys observed: idTicket, type, status, aiBandScore, teacherBandScore, commissionAmount,
 // createdAt / claimedAt / submittedAt, testResult.user.nameUser, testResult.test.title, teacherName.
-function normalizeTicket(t) {
+function normalizeTicket(t, currentUser) {
   const status = (t.status || "PENDING").toUpperCase();
   const dateRaw = t.submittedAt || t.claimedAt || t.createdAt;
   const date = dateRaw
     ? new Date(dateRaw).toLocaleDateString("vi-VN")
     : "—";
+  const ownName = currentUser?.nameUser?.trim() || currentUser?.email?.trim() || null;
+  const teacher =
+    t.teacher?.nameUser?.trim() ||
+    t.teacher?.email?.trim() ||
+    t.teacherName?.trim() ||
+    (status === "PENDING" ? null : ownName);
+  const teacherEmail =
+    t.teacher?.email?.trim() ||
+    t.teacherEmail?.trim() ||
+    (status === "PENDING" ? null : currentUser?.email?.trim() || null);
   return {
     id: t.idTicket,
     type: (t.type || "WRITING").toUpperCase(),
@@ -30,7 +40,8 @@ function normalizeTicket(t) {
     teacherBand: t.teacherBandScore ?? null,
     status,
     date,
-    teacher: t.teacherName || (status === "PENDING" ? null : "You"),
+    teacher,
+    teacherEmail,
     commission: t.commissionAmount ?? null,
   };
 }
@@ -98,12 +109,12 @@ const TeacherQueueView = () => {
 
   const tickets = useMemo(
     () => [
-      ...pendingRaw.map(normalizeTicket),
-      ...claimedRaw.map(normalizeTicket),
-      ...inProgressRaw.map(normalizeTicket),
-      ...completedRaw.map(normalizeTicket),
+      ...pendingRaw.map((t) => normalizeTicket(t, user)),
+      ...claimedRaw.map((t) => normalizeTicket(t, user)),
+      ...inProgressRaw.map((t) => normalizeTicket(t, user)),
+      ...completedRaw.map((t) => normalizeTicket(t, user)),
     ],
-    [pendingRaw, claimedRaw, inProgressRaw, completedRaw],
+    [pendingRaw, claimedRaw, inProgressRaw, completedRaw, user],
   );
 
   const counts = useMemo(

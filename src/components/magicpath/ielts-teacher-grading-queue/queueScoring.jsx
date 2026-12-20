@@ -87,6 +87,11 @@ export function ScoringDrawer({ ticket, detail, onClose, onSubmit }) {
   const rubric = TEACHER_RUBRICS[type];
   const payload = buildTeacherScore(type, band, comments);
   const aiBand = detail.aiBandScore ?? ticket.aiBand;
+  const teacherName =
+    detail.teacher?.nameUser?.trim() ||
+    detail.teacher?.email?.trim() ||
+    ticket.teacher ||
+    null;
 
   const submit = async (event) => {
     event.preventDefault();
@@ -108,7 +113,10 @@ export function ScoringDrawer({ ticket, detail, onClose, onSubmit }) {
         <header className="sticky top-0 bg-white border-b-2 border-[#e6e6ed] px-6 py-4 flex items-center justify-between z-10">
           <div>
             <h2 id="teacher-grading-title" className="text-lg font-black text-[#1e1b4b]">{readOnly ? "Review grade" : "Grade test"}</h2>
-            <p className="text-xs text-[#64748b] font-medium">{ticket.student} · {ticket.test}</p>
+            <p className="text-xs text-[#64748b] font-medium">
+              {ticket.student} · {ticket.test}
+              {teacherName ? ` · Giáo viên: ${teacherName}` : ""}
+            </p>
           </div>
           <button type="button" onClick={onClose} disabled={submitting} aria-label="Close grading drawer" className="w-9 h-9 rounded-xl hover:bg-[#f1f1f6] text-[#64748b] font-black">×</button>
         </header>
@@ -127,7 +135,16 @@ export function ScoringDrawer({ ticket, detail, onClose, onSubmit }) {
 
           {readOnly ? (
             <section className={PANEL_CLASSES}>
-              <h3 className="font-extrabold">Teacher band {detail.teacherBandScore ?? ticket.teacherBand ?? "—"}</h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-extrabold text-[#1e1b4b]">
+                  Teacher band {detail.teacherBandScore ?? ticket.teacherBand ?? "—"}
+                </h3>
+                {teacherName && (
+                  <p className="text-xs font-bold text-[#475569]">
+                    Giáo viên chấm: <span className="text-[#1e1b4b]">{teacherName}</span>
+                  </p>
+                )}
+              </div>
               {rubric?.map(([key, label]) => typeof detail.teacherFeedback?.[key] === "string" && detail.teacherFeedback[key].trim() && (
                 <p key={key} className="mt-2 whitespace-pre-wrap"><strong>{label}</strong> {detail.teacherFeedback[key]}</p>
               ))}

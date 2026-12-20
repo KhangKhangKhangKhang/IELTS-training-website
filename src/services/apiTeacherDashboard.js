@@ -17,15 +17,41 @@ export const getDashboardOverviewAPI = async () => {
   };
 };
 
+const extractSkillBand = (entry) => {
+  if (entry == null) return 0;
+  if (typeof entry === "number") return Number.isFinite(entry) ? entry : 0;
+  if (typeof entry === "object") {
+    const raw = entry.avg ?? entry.average ?? entry.total ?? 0;
+    const num = Number(raw);
+    return Number.isFinite(num) ? num : 0;
+  }
+  const num = Number(entry);
+  return Number.isFinite(num) ? num : 0;
+};
+
+const extractSkillCount = (entry) => {
+  if (entry && typeof entry === "object") {
+    const num = Number(entry.count ?? 0);
+    return Number.isFinite(num) ? num : 0;
+  }
+  return 0;
+};
+
 export const getDashboardSkillPerformanceAPI = async () => {
   const res = await API.get("/dashboard/skills");
   const data = unwrapData(res.data) || {};
 
   return {
-    LISTENING: Number(data.LISTENING ?? 0),
-    READING: Number(data.READING ?? 0),
-    WRITING: Number(data.WRITING ?? 0),
-    SPEAKING: Number(data.SPEAKING ?? 0),
+    LISTENING: extractSkillBand(data.LISTENING),
+    READING: extractSkillBand(data.READING),
+    WRITING: extractSkillBand(data.WRITING),
+    SPEAKING: extractSkillBand(data.SPEAKING),
+    counts: {
+      LISTENING: extractSkillCount(data.LISTENING),
+      READING: extractSkillCount(data.READING),
+      WRITING: extractSkillCount(data.WRITING),
+      SPEAKING: extractSkillCount(data.SPEAKING),
+    },
   };
 };
 

@@ -143,6 +143,7 @@ export const IELTSTeacherGradingQueue = ({
                   <th className="py-2.5 pr-3">Type</th>
                   <th className="py-2.5 pr-3">Student</th>
                   <th className="py-2.5 pr-3">Test</th>
+                  <th className="py-2.5 pr-3">Giáo viên</th>
                   <th className="py-2.5 pr-3">AI Band</th>
                   {tab === "COMPLETED" && <th className="py-2.5 pr-3">Teacher Band</th>}
                   <th className="py-2.5 pr-3">Date</th>
@@ -164,6 +165,20 @@ export const IELTSTeacherGradingQueue = ({
                       {t.student}
                     </td>
                     <td className="py-3 pr-3 text-sm text-[#64748b] font-medium">{t.test}</td>
+                    <td className="py-3 pr-3 whitespace-nowrap">
+                      {t.teacher ? (
+                        <div>
+                          <div className="font-bold text-sm text-[#1e1b4b]">{t.teacher}</div>
+                          {t.teacherEmail && t.teacherEmail !== t.teacher && (
+                            <div className="text-[11px] text-[#64748b] font-medium">
+                              {t.teacherEmail}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-xs font-medium text-[#94a3b8]">—</span>
+                      )}
+                    </td>
                     <td className="py-3 pr-3 font-black text-[#6366f1]">
                       {typeof t.aiBand === "number" ? t.aiBand.toFixed(1) : "—"}
                     </td>
@@ -213,14 +228,14 @@ export const IELTSTeacherGradingQueue = ({
                 ))}
                 {!loading && rows.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-[#94a3b8] font-bold">
+                    <td colSpan={8} className="py-12 text-center text-[#94a3b8] font-bold">
                       No tickets.
                     </td>
                   </tr>
                 )}
                 {loading && (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-[#94a3b8] font-bold">
+                    <td colSpan={8} className="py-12 text-center text-[#94a3b8] font-bold">
                       Loading...
                     </td>
                   </tr>
