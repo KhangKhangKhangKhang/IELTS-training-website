@@ -9,12 +9,16 @@ import { useNavigate } from "react-router";
 import { useAuth } from "@/context/authContext";
 import Cookies from "js-cookie";
 import AuthShell from "@/components/auth/AuthShell";
-import { AuthInput, AuthButton, SocialButton } from "@/components/auth/AuthPrimitives";
+import { AuthInput, AuthButton, SocialButton, AuthAlert } from "@/components/auth/AuthPrimitives";
+import { getRoleHomePath } from "@/lib/onboardingState";
 
 const Login = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
   const { setUser, setIsAuth } = useAuth();
 
@@ -28,30 +32,53 @@ const Login = () => {
     const token = urlParams.get("token");
     const userParam = urlParams.get("user");
     const refreshToken = urlParams.get("refreshToken");
+    const oauthError = urlParams.get("error");
+
+    if (oauthError) {
+      setFormError("Đăng nhập bằng Google thất bại. Vui lòng thử lại.");
+      return;
+    }
 
     if (token && userParam) {
-      const user = JSON.parse(decodeURIComponent(userParam));
-      Cookies.set("accessToken", token);
-      Cookies.set("user", JSON.stringify(user));
-      if (refreshToken) {
-        Cookies.set("refreshToken", refreshToken);
+      try {
+        let user;
+        try {
+          user = JSON.parse(userParam);
+        } catch {
+          user = JSON.parse(decodeURIComponent(userParam));
+        }
+        Cookies.set("accessToken", token);
+        Cookies.set("user", JSON.stringify(user));
+        if (refreshToken) {
+          Cookies.set("refreshToken", refreshToken);
+        }
+        setUser(user);
+        setIsAuth(true);
+        navigate(getRoleHomePath(user?.role), { replace: true });
+      } catch (err) {
+        console.error("Failed to parse Google OAuth callback:", err);
+        setFormError("Không thể hoàn tất đăng nhập bằng Google. Vui lòng thử lại.");
       }
-      setUser(user);
-      setIsAuth(true);
-      navigate("/");
     }
   }, [navigate, setIsAuth, setUser]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
+    setFormError("");
 
-    if (!email || !password) {
-      alert("Vui lòng nhập đầy đủ thông tin");
+    const nextFieldErrors = {};
+    if (!email.trim()) nextFieldErrors.email = "Vui lòng nhập email";
+    if (!password) nextFieldErrors.password = "Vui lòng nhập mật khẩu";
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setFieldErrors(nextFieldErrors);
+      setFormError("Vui lòng nhập đầy đủ email và mật khẩu.");
       return;
     }
+    setFieldErrors({});
 
     try {
-      const res = await loginAPI({ email, password });
+      setSubmitting(true);
+      const res = await loginAPI({ email: email.trim(), password });
       const token = res?.data?.data?.access_token;
       const user = res?.data?.data?.user;
 
@@ -63,11 +90,18 @@ const Login = () => {
         setIsAuth(true);
         navigate("/");
       } else {
-        alert("Login thất bại: không tìm thấy token");
+        setFormError("Đăng nhập thất bại: không nhận được mã xác thực từ máy chủ.");
       }
     } catch (error) {
       console.error("Login failed:", error);
-      alert("Đăng nhập thất bại. Vui lòng kiểm tra lại thông tin.");
+      const serverMsg = error?.response?.data?.message;
+      setFormError(
+        typeof serverMsg === "string" && serverMsg.trim()
+          ? serverMsg
+          : "Email hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại."
+      );
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -92,14 +126,21 @@ const Login = () => {
             </p>
           </div>
 
-          <form onSubmit={handleLogin} className="space-y-4">
+          <form onSubmit={handleLogin} className="space-y-4" noValidate>
+            <AuthAlert message={formError} onDismiss={() => setFormError("")} />
+
             <AuthInput
               label="Email"
               type="email"
               placeholder="you@example.com"
               icon={<Mail className="w-4 h-4 text-[#64748b]" />}
               value={email}
-              onChange={setEmail}
+              error={fieldErrors.email}
+              onChange={(v) => {
+                setEmail(v);
+                if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: "" }));
+                if (formError) setFormError("");
+              }}
             />
 
             <AuthInput
@@ -108,7 +149,12 @@ const Login = () => {
               placeholder="••••••••"
               icon={<Lock className="w-4 h-4 text-[#64748b]" />}
               value={password}
-              onChange={setPassword}
+              error={fieldErrors.password}
+              onChange={(v) => {
+                setPassword(v);
+                if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: "" }));
+                if (formError) setFormError("");
+              }}
               rightSlot={
                 <button
                   type="button"
@@ -141,8 +187,8 @@ const Login = () => {
               </button>
             </div>
 
-            <AuthButton tone="indigo" size="lg" type="submit" className="w-full">
-              🚀 Đăng nhập
+            <AuthButton tone="indigo" size="lg" type="submit" disabled={submitting} className="w-full">
+              {submitting ? "Đang đăng nhập..." : "🚀 Đăng nhập"}
             </AuthButton>
 
             <div className="flex items-center gap-3">

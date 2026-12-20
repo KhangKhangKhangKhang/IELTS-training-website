@@ -10,26 +10,35 @@ import AuthShell from "@/components/auth/AuthShell";
 import {
   AuthInput,
   AuthButton,
+  AuthAlert,
   ProgressDots,
 } from "@/components/auth/AuthPrimitives";
 
 const ForgetPassword = () => {
   const [email, setEmail] = useState("");
+  const [formError, setFormError] = useState("");
   const navigate = useNavigate();
 
   const handleForgetPassword = async (e) => {
     e.preventDefault();
-    if (!email) {
-      alert("Vui lòng nhập email");
+    setFormError("");
+    if (!email.trim()) {
+      setFormError("Vui lòng nhập email đã đăng ký.");
       return;
     }
     try {
-      const res = await forgetPasswordAPI({ email });
+      const res = await forgetPasswordAPI({ email: email.trim() });
       if (res) {
-        navigate("/otp", { state: { email, mode: "RESET_LINK" } });
+        navigate("/otp", { state: { email: email.trim(), mode: "RESET_LINK" } });
       }
     } catch (error) {
       console.error("Error sending reset email:", error);
+      const serverMsg = error?.response?.data?.message;
+      setFormError(
+        typeof serverMsg === "string" && serverMsg.trim()
+          ? serverMsg
+          : "Không gửi được mã OTP. Vui lòng kiểm tra lại email."
+      );
     }
   };
 
@@ -64,7 +73,8 @@ const ForgetPassword = () => {
 
           <ProgressDots current={0} total={3} />
 
-          <form onSubmit={handleForgetPassword} className="space-y-4">
+          <form onSubmit={handleForgetPassword} className="space-y-4" noValidate>
+            <AuthAlert message={formError} onDismiss={() => setFormError("")} />
             <AuthInput
               label="Email đã đăng ký"
               type="email"
