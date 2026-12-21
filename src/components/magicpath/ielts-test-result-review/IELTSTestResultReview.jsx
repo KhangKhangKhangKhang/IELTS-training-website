@@ -1,5 +1,13 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
+import {
+  AlertCircle,
+  Check,
+  Clock,
+  FileText,
+  GraduationCap,
+  Sparkles,
+} from "lucide-react";
 import { Card, PillButton, ScoreRing } from "./resultUI";
 import {
   CriteriaList,
@@ -61,14 +69,14 @@ function GradingInProgressView({
   return (
     <div className="space-y-5">
       <Card className="p-6 sm:p-8 text-center">
-        <div className="mx-auto w-20 h-20 rounded-3xl bg-gradient-to-br from-[#6366f1] via-[#a855f7] to-[#06b6d4] flex items-center justify-center text-4xl shadow-[0_6px_0_#4338ca] mb-4 animate-pulse">
-          🤖
+        <div className="mx-auto w-16 h-16 rounded-2xl bg-gradient-to-br from-[#3730a3] to-[#4f46e5] text-white flex items-center justify-center shadow-[0_5px_0_#312e81] mb-4 animate-pulse">
+          <Sparkles className="w-8 h-8" />
         </div>
         <h2
           className="text-xl sm:text-2xl font-black text-[#1e1b4b] mb-1.5"
           style={{ fontFamily: "Nunito, sans-serif" }}
         >
-          AI đang chấm bài {skill} của bạn...
+          Hệ thống đang chấm bài {skill} của bạn...
         </h2>
         <p className="text-sm text-[#64748b] max-w-md mx-auto mb-5">
           Hệ thống sẽ hiển thị trọn bộ điểm Band, phân tích 4 tiêu chí và góp ý chi tiết ngay khi hoàn tất tất cả các phần (thường mất 15–30 giây).
@@ -82,9 +90,9 @@ function GradingInProgressView({
               {scoredCount}/{totalCount || 1} phần đã hoàn tất
             </span>
           </div>
-          <div className="h-3 rounded-full bg-[#eef2ff] overflow-hidden border border-[#c7d2fe]">
+          <div className="h-3 rounded-full bg-indigo-100/90 ring-1 ring-inset ring-indigo-200 overflow-hidden p-[2px]">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#6366f1] via-[#a855f7] to-[#06b6d4] transition-all duration-700"
+              className="h-full rounded-full bg-gradient-to-r from-[#4f46e5] to-[#0284c7] transition-all duration-700"
               style={{ width: `${pct}%` }}
             />
           </div>
@@ -101,7 +109,7 @@ function GradingInProgressView({
                   : "bg-[#fafafc] border-[#e6e6ed] text-[#475569]"
               }`}
             >
-              <span>{st.done ? "✓" : "⏳"}</span>
+              {st.done ? <Check className="w-3.5 h-3.5 shrink-0" /> : <Clock className="w-3.5 h-3.5 shrink-0" />}
               <span>{st.label}</span>
             </div>
           ))}
@@ -110,9 +118,10 @@ function GradingInProgressView({
         <button
           type="button"
           onClick={onToggleSubmission}
-          className="px-4 py-2 rounded-2xl bg-[#eef2ff] text-[#4338ca] font-extrabold text-xs uppercase tracking-wide hover:bg-[#e0e7ff] transition"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-[#eef2ff] text-[#4338ca] font-extrabold text-xs uppercase tracking-wide hover:bg-[#e0e7ff] transition"
         >
-          {showSubmission ? "Ẩn bài làm của bạn" : "📄 Xem lại bài làm trong lúc chờ"}
+          <FileText className="w-3.5 h-3.5" />
+          {showSubmission ? "Ẩn bài làm của bạn" : "Xem lại bài làm trong lúc chờ"}
         </button>
       </Card>
 
@@ -337,7 +346,9 @@ export const IELTSTestResultReview = ({ testResultId, user, onBack, onRetake }) 
   if (!data) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-3 text-[#64748b] p-6">
-        <div className="text-4xl">😕</div>
+        <div className="w-14 h-14 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center">
+          <AlertCircle className="w-7 h-7" />
+        </div>
         <div className="font-bold text-[#1e1b4b]">Không tải được kết quả bài thi.</div>
         <PillButton onClick={() => setRefresh((count) => count + 1)}>Tải lại</PillButton>
       </div>
@@ -375,8 +386,8 @@ export const IELTSTestResultReview = ({ testResultId, user, onBack, onRetake }) 
         <Card className="!p-0 overflow-hidden border-[#a7f3d0]">
           <div className="bg-gradient-to-r from-[#059669] via-[#10b981] to-[#14b8a6] px-5 py-4 text-white flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-11 h-11 rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center text-2xl shrink-0">
-                👨‍🏫
+              <div className="w-11 h-11 rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center shrink-0">
+                <GraduationCap className="w-6 h-6 text-white" />
               </div>
               <div className="min-w-0">
                 <div className="text-[10px] font-extrabold uppercase tracking-wider text-white/85">
@@ -537,7 +548,7 @@ export const IELTSTestResultReview = ({ testResultId, user, onBack, onRetake }) 
       <div className="mx-auto w-full max-w-4xl space-y-5">
         {/* HERO SUMMARY CARD */}
         <Card className="!p-0 overflow-hidden">
-          <div className="bg-gradient-to-br from-[#6366f1] via-[#7c3aed] to-[#06b6d4] p-6 sm:p-8">
+          <div className="bg-gradient-to-br from-[#1e1b4b] via-[#3730a3] to-[#4f46e5] p-6 sm:p-8">
             <div className="flex flex-col sm:flex-row items-center gap-6">
               {isGradingFailed ? (
                 <div className="bg-rose-500/25 backdrop-blur rounded-3xl p-5 text-white text-center w-[150px] h-[150px] flex flex-col items-center justify-center border border-white/25">
