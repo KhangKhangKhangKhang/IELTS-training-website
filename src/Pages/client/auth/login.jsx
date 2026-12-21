@@ -12,8 +12,23 @@ import AuthShell from "@/components/auth/AuthShell";
 import { AuthInput, AuthButton, SocialButton, AuthAlert } from "@/components/auth/AuthPrimitives";
 import { getRoleHomePath } from "@/lib/onboardingState";
 
+const REMEMBER_EMAIL_KEY = "ielts_remembered_email";
+
 const Login = () => {
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => {
+    try {
+      return localStorage.getItem(REMEMBER_EMAIL_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+  const [rememberMe, setRememberMe] = useState(() => {
+    try {
+      return Boolean(localStorage.getItem(REMEMBER_EMAIL_KEY));
+    } catch {
+      return false;
+    }
+  });
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState("");
@@ -83,6 +98,15 @@ const Login = () => {
       const user = res?.data?.data?.user;
 
       if (token) {
+        try {
+          if (rememberMe) {
+            localStorage.setItem(REMEMBER_EMAIL_KEY, email.trim());
+          } else {
+            localStorage.removeItem(REMEMBER_EMAIL_KEY);
+          }
+        } catch {
+          // ignore storage errors
+        }
         Cookies.set("accessToken", token);
         Cookies.set("user", JSON.stringify(user));
         Cookies.set("refreshToken", res?.data?.data?.refresh_token);
@@ -172,11 +196,23 @@ const Login = () => {
             />
 
             <div className="flex items-center justify-between text-xs">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <div className="w-4 h-4 rounded-md bg-[#6366f1] flex items-center justify-center text-white text-[10px]">
-                  ✓
-                </div>
-                <span className="font-bold text-[#1e1b4b]">Ghi nhớ tôi</span>
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="sr-only"
+                />
+                <span
+                  className={`w-4 h-4 rounded-md flex items-center justify-center text-white text-[10px] transition-colors ${
+                    rememberMe
+                      ? "bg-[#6366f1]"
+                      : "bg-white border-2 border-[#cbd5e1]"
+                  }`}
+                >
+                  {rememberMe ? "✓" : ""}
+                </span>
+                <span className="font-bold text-[#1e1b4b]">Ghi nhớ email</span>
               </label>
               <button
                 type="button"
@@ -209,10 +245,9 @@ const Login = () => {
                     className="w-5 h-5"
                   />
                 }
-                label="Google"
+                label="Tiếp tục với Google"
                 onClick={handleGoogleLogin}
               />
-              <SocialButton icon="📘" label="Facebook" />
             </div>
 
             <div className="text-center text-xs text-[#64748b] pt-2">

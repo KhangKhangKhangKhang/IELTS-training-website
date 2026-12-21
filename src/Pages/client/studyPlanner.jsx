@@ -248,18 +248,26 @@ function DayChip({ day, tasksCount, completedCount, isToday, isPast, isSelected,
   );
 }
 
-// Hook chung: gọi getStudyPlanAPI cho 1 user, trả về data + loading + reload()
+// Hook chung: gọi getStudyPlanAPI cho 1 user, trả về data + loading + error + reload()
 function useStudyPlan(idUser) {
   const [plan, setPlan] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const reload = async () => {
     if (!idUser) return;
     setLoading(true);
+    setError(null);
     try {
       const data = await getStudyPlanAPI(idUser);
       setPlan(data);
     } catch (err) {
       console.error("Failed to fetch study plan:", err);
+      const apiMsg = err?.response?.data?.message;
+      setError(
+        Array.isArray(apiMsg)
+          ? apiMsg.join(", ")
+          : apiMsg || "Không thể tải lộ trình học lúc này. Vui lòng thử lại.",
+      );
     } finally {
       setLoading(false);
     }
@@ -268,7 +276,7 @@ function useStudyPlan(idUser) {
     reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idUser]);
-  return { plan, loading, reload };
+  return { plan, loading, error, reload };
 }
 
 // Context share plan xuống các sub-component để tránh duplicate fetch
@@ -501,8 +509,23 @@ function MissingSkillsAlert({ idUser }) {
   );
 }
 
-function StatsRowSection({ dailyTasks, completionMap }) {
+function StatsRowSection({ dailyTasks, completionMap, isRestDay, weeklyPlan = [] }) {
   const isTaskCompleted = (task) => isStudyTaskCompleted(task, completionMap);
+  if (isRestDay && dailyTasks.length === 0) {
+    const allWeekTasks = weeklyPlan.flatMap((d) => (Array.isArray(d.tasks) ? d.tasks : []));
+    const weekCompleted = allWeekTasks.filter((t) => t.completed).length;
+    const weekPct = allWeekTasks.length
+      ? Math.round((weekCompleted / allWeekTasks.length) * 100)
+      : 0;
+    return (
+      <section className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <MiniStat icon="📋" value={allWeekTasks.length} label="Task cả tuần" tone="bg-[#eef2ff] text-[#4338ca]" loading={false} />
+        <MiniStat icon="✓" value={weekCompleted} label="Đã xong tuần này" tone="bg-[#d1fae5] text-[#047857]" loading={false} />
+        <MiniStat icon="📈" value={`${weekPct}%`} label="Tiến độ tuần" tone="bg-[#fef3c7] text-[#b45309]" loading={false} />
+        <MiniStat icon="🌿" value="Nghỉ" label="Lịch Chủ Nhật" tone="bg-[#ecfdf5] text-[#047857]" loading={false} />
+      </section>
+    );
+  }
   const completedCount = dailyTasks.filter(isTaskCompleted).length;
   const totalMinutes = dailyTasks.reduce((s, t) => s + (t.estimatedMinutes || 0), 0);
   const remainingMinutes = dailyTasks
@@ -525,23 +548,33 @@ function StatsRowSection({ dailyTasks, completionMap }) {
   );
 }
 
-function ProgressBarSection({ dailyTasks, completionMap }) {
+function ProgressBarSection({ dailyTasks, completionMap, isRestDay, weeklyPlan = [] }) {
   const isTaskCompleted = (task) => isStudyTaskCompleted(task, completionMap);
-  const completedCount = dailyTasks.filter(isTaskCompleted).length;
-  const progressPercent = dailyTasks.length ? Math.round((completedCount / dailyTasks.length) * 100) : 0;
+  const showWeekly = isRestDay && dailyTasks.length === 0;
+  const sourceTasks = showWeekly
+    ? weeklyPlan.flatMap((d) => (Array.isArray(d.tasks) ? d.tasks : []))
+    : dailyTasks;
+  const completedCount = showWeekly
+    ? sourceTasks.filter((t) => t.completed).length
+    : dailyTasks.filter(isTaskCompleted).length;
+  const progressPercent = sourceTasks.length
+    ? Math.round((completedCount / sourceTasks.length) * 100)
+    : 0;
   return (
     <section className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_3px_0_#e6e6ed] p-5">
       <div className="flex items-center justify-between mb-3">
         <div>
           <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#6366f1]">
-            📅 Hôm nay · {new Date().toLocaleDateString("vi-VN")}
+            {showWeekly
+              ? `🌿 Chủ Nhật · ${new Date().toLocaleDateString("vi-VN")} (Ngày nghỉ)`
+              : `📅 Hôm nay · ${new Date().toLocaleDateString("vi-VN")}`}
           </div>
           <h2 className="text-xl font-black text-[#1e1b4b]" style={{ fontFamily: "Nunito, sans-serif" }}>
-            Tiến độ hôm nay
+            {showWeekly ? "Tiến độ tuần này" : "Tiến độ hôm nay"}
           </h2>
         </div>
         <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#eef2ff] text-[#4338ca] font-extrabold text-xs border-2 border-[#a5b4fc]">
-          <span>⏱</span> {completedCount} / {dailyTasks.length || 0}
+          <span>⏱</span> {completedCount} / {sourceTasks.length || 0}
         </div>
       </div>
       <div className="h-3 bg-[#f1f1f6] rounded-full overflow-hidden">
@@ -613,19 +646,23 @@ function StageCardSection() {
   );
 }
 
-function SkillsBreakdownSection({ dailyTasks, completionMap }) {
+function SkillsBreakdownSection({ dailyTasks, completionMap, isRestDay, weeklyPlan = [] }) {
+  const showWeekly = isRestDay && dailyTasks.length === 0;
+  const sourceTasks = showWeekly
+    ? weeklyPlan.flatMap((d) => (Array.isArray(d.tasks) ? d.tasks : []))
+    : dailyTasks;
   const tasksBySkill = {};
-  dailyTasks.forEach((task) => {
+  sourceTasks.forEach((task) => {
     const skill = task.type || "OTHER";
     if (!tasksBySkill[skill]) tasksBySkill[skill] = [];
     tasksBySkill[skill].push(task);
   });
-  const totalMinutes = dailyTasks.reduce((s, t) => s + (t.estimatedMinutes || 0), 0);
+  const totalMinutes = sourceTasks.reduce((s, t) => s + (t.estimatedMinutes || 0), 0);
   return (
     <section>
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-lg font-black text-[#1e1b4b]" style={{ fontFamily: "Nunito, sans-serif" }}>
-          🎯 Phân bổ theo kỹ năng
+          🎯 {showWeekly ? "Phân bổ theo kỹ năng (trong tuần)" : "Phân bổ theo kỹ năng"}
         </h2>
         <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#64748b]">
           {totalMinutes} phút tổng
@@ -636,7 +673,9 @@ function SkillsBreakdownSection({ dailyTasks, completionMap }) {
           const meta = SKILL_META[key];
           const tasks = tasksBySkill[key] || [];
           const mins = tasks.reduce((sum, t) => sum + (t.estimatedMinutes || 0), 0);
-          const done = tasks.filter((t) => isStudyTaskCompleted(t, completionMap)).length;
+          const done = showWeekly
+            ? tasks.filter((t) => t.completed).length
+            : tasks.filter((t) => isStudyTaskCompleted(t, completionMap)).length;
           return (
             <Motion.div
               key={key}
@@ -652,7 +691,9 @@ function SkillsBreakdownSection({ dailyTasks, completionMap }) {
                   {meta.label}
                 </div>
                 <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#64748b] mt-0.5">
-                  {tasks.length > 0 ? `${done}/${tasks.length} task` : "Chưa có"}
+                  {tasks.length > 0
+                    ? `${done}/${tasks.length} ${showWeekly ? "buổi" : "task"}`
+                    : "Chưa có"}
                 </div>
                 <div className="text-base font-black text-[#1e1b4b] mt-1.5" style={{ fontFamily: "Nunito, sans-serif" }}>
                   {mins > 0 ? `${mins} phút` : "—"}
@@ -674,28 +715,61 @@ function SkillsBreakdownSection({ dailyTasks, completionMap }) {
   );
 }
 
-function DailyTasksSection({ dailyTasks, completionMap, onToggle, onClick, isRestDay, toggling }) {
+function DailyTasksSection({ dailyTasks, completionMap, onToggle, onClick, isRestDay, toggling, sm2Queue }) {
+  const navigate = useNavigate();
   if (dailyTasks.length === 0) {
+    const dueVocab = sm2Queue?.dueVocabCount ?? 0;
+    const dueGrammar = sm2Queue?.dueGrammarCount ?? 0;
     return (
       <section className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_3px_0_#e6e6ed] p-5">
         <div className="flex items-center justify-between mb-4">
           <div>
             <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#6366f1]">
-              ✅ Kế hoạch hôm nay
+              {isRestDay ? "🌿 Ngày nghỉ (Chủ Nhật)" : "✅ Kế hoạch hôm nay"}
             </div>
             <h2 className="text-xl font-black text-[#1e1b4b]" style={{ fontFamily: "Nunito, sans-serif" }}>
               Danh sách công việc
             </h2>
           </div>
           <span className="px-3 py-1 rounded-xl bg-[#eef2ff] text-[#4338ca] font-extrabold text-xs border-2 border-[#a5b4fc]">
-            0 task
+            {isRestDay ? "Ngày nghỉ" : "0 task"}
           </span>
         </div>
-        <EmptyState
-          icon="📅"
-          title={isRestDay ? "Hôm nay là ngày nghỉ" : "Chưa có nhiệm vụ hôm nay"}
-          subtitle={isRestDay ? "Xem kế hoạch các ngày học trong tuần." : undefined}
-        />
+        {isRestDay ? (
+          <div className="rounded-2xl bg-[#fffbeb] border-2 border-[#fde68a] p-5 text-center space-y-3">
+            <div className="text-4xl">🌿</div>
+            <div>
+              <p className="text-sm font-extrabold text-[#92400e]">
+                Hôm nay là Chủ Nhật — ngày nghỉ phục hồi trong lộ trình
+              </p>
+              <p className="text-xs text-[#b45309] mt-1 max-w-lg mx-auto leading-relaxed">
+                Lịch học chính diễn ra từ Thứ 2 đến Thứ 7 (xem bên dưới ở mục Kế hoạch 7 ngày). Nếu vẫn muốn giữ nhịp học hôm nay, bạn có thể ôn nhẹ các mục đến hạn:
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => navigate("/vocab-daily")}
+                className="px-3.5 py-2 rounded-xl bg-white border-2 border-[#ddd6fe] text-[#6d28d9] font-extrabold text-xs hover:bg-[#f5f3ff] transition-all cursor-pointer"
+              >
+                📚 {dueVocab > 0 ? `Ôn ${dueVocab} từ vựng đến hạn` : "Ôn Flashcard từ vựng"} →
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/grammar-practice")}
+                className="px-3.5 py-2 rounded-xl bg-white border-2 border-[#fde68a] text-[#b45309] font-extrabold text-xs hover:bg-[#fef3c7] transition-all cursor-pointer"
+              >
+                📝 {dueGrammar > 0 ? `Ôn ${dueGrammar} bài ngữ pháp đến hạn` : "Luyện nhanh ngữ pháp"} →
+              </button>
+            </div>
+          </div>
+        ) : (
+          <EmptyState
+            icon="📅"
+            title="Chưa có nhiệm vụ hôm nay"
+            subtitle="Xem kế hoạch các ngày học trong tuần ở bên dưới."
+          />
+        )}
       </section>
     );
   }
@@ -1634,7 +1708,7 @@ const StudyPlanner = () => {
   // dailyTasks cần cho StatsRowSection + ProgressBarSection + SkillsBreakdown + DailyTasksSection.
   // Tách riêng 1 hook load full plan (KHÔNG cache qua parent state — mỗi sub-component đã tự cache).
   // Nhưng để tránh 8 hook gọi song song, parent load 1 lần + share qua props.
-  const { plan: parentPlan, loading: parentLoading, reload: reloadPlan } = useStudyPlan(idUser);
+  const { plan: parentPlan, loading: parentLoading, error: planError, reload: reloadPlan } = useStudyPlan(idUser);
   const dailyTasks = useMemo(() => parentPlan?.dailyTasks ?? [], [parentPlan?.dailyTasks]);
 
   // Fetch daily completion (không cache, ~50ms). Share xuống các section.
@@ -1730,6 +1804,24 @@ const StudyPlanner = () => {
           <PlanHeroSection onEdit={() => setShowEditForm((v) => !v)} />
           <MissingSkillsAlert idUser={idUser} />
 
+          {/* API fetch failed — surface clear error & retry instead of blank page. */}
+          {!parentLoading && planError && !parentPlan && (
+            <section className="bg-white rounded-3xl border-2 border-[#fecaca] shadow-[0_3px_0_#fecaca] p-6 text-center space-y-3">
+              <div className="text-4xl">⚠️</div>
+              <h2 className="text-lg font-black text-[#991b1b]" style={{ fontFamily: "Nunito, sans-serif" }}>
+                Không thể tải lộ trình học
+              </h2>
+              <p className="text-sm text-[#64748b]">{planError}</p>
+              <button
+                type="button"
+                onClick={reloadPlan}
+                className="px-5 py-2.5 rounded-2xl bg-[#6366f1] text-white font-extrabold text-xs uppercase tracking-wide shadow-[0_3px_0_#4338ca] hover:brightness-110 cursor-pointer"
+              >
+                ↻ Thử lại
+              </button>
+            </section>
+          )}
+
           {/* User has no current band yet → must take a placement test first. */}
           {!parentLoading && parentPlan?.currentBand === null && (
             <PlacementTestCTA />
@@ -1782,8 +1874,18 @@ const StudyPlanner = () => {
           ) : parentPlan?.currentBand != null && !needsStudyPlan(parentPlan) ? (
             <>
               <PacingBannerSection />
-              <StatsRowSection dailyTasks={dailyTasks} completionMap={completionMap} />
-              <ProgressBarSection dailyTasks={dailyTasks} completionMap={completionMap} />
+              <StatsRowSection
+                dailyTasks={dailyTasks}
+                completionMap={completionMap}
+                isRestDay={isRestDay}
+                weeklyPlan={parentPlan.weeklyPlan}
+              />
+              <ProgressBarSection
+                dailyTasks={dailyTasks}
+                completionMap={completionMap}
+                isRestDay={isRestDay}
+                weeklyPlan={parentPlan.weeklyPlan}
+              />
 
               {completionError && <p role="alert" className="text-xs font-bold text-red-600">{completionError}</p>}
               <DailyTasksSection
@@ -1793,12 +1895,18 @@ const StudyPlanner = () => {
                 onClick={handleTaskClick}
                 isRestDay={isRestDay}
                 toggling={toggling}
+                sm2Queue={parentPlan.personalization?.sm2Queue}
               />
 
               <WeeklyPreviewSection onTaskClick={handleTaskClick} />
               <PersonalizationInsightsSection />
               <StageCardSection />
-              <SkillsBreakdownSection dailyTasks={dailyTasks} completionMap={completionMap} />
+              <SkillsBreakdownSection
+                dailyTasks={dailyTasks}
+                completionMap={completionMap}
+                isRestDay={isRestDay}
+                weeklyPlan={parentPlan.weeklyPlan}
+              />
               <PartPerformanceSection />
               <StrandBalanceSection />
               <AIRecommendationsSection />

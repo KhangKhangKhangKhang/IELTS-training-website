@@ -100,7 +100,7 @@ const AdminTopicEdit = () => {
   const handleDeletePassage = async (idClozePassage) => {
     try {
       await deleteAdminClozePassageAPI(idClozePassage);
-      message.success("Đã xoá passage (soft delete)");
+      message.success("Đã xoá bài đọc");
       await load();
     } catch (e) {
       const msg = e?.response?.data?.message ?? "Xoá thất bại";
@@ -370,7 +370,7 @@ const AdminTopicEdit = () => {
                       </button>
                       <Popconfirm
                         title={`Xoá "${passage.title}"?`}
-                        description="Passage sẽ bị ẩn khỏi topic (soft delete)."
+                        description="Bài đọc sẽ được ẩn khỏi chủ đề này."
                         onConfirm={() => handleDeletePassage(passage.idClozePassage)}
                         okText="Xoá"
                         cancelText="Huỷ"
@@ -419,7 +419,7 @@ const AdminTopicEdit = () => {
           <div className="text-sm text-slate-500 py-4 text-center">
             {searchTerm.length < 2
               ? "Gõ ít nhất 2 ký tự để tìm"
-              : "Không tìm thấy. Bạn có thể tạo từ mới trong VocabSeed trước."}
+              : "Không tìm thấy. Bạn có thể tạo từ mới trong Kho từ vựng trước."}
           </div>
         ) : (
           <div className="max-h-80 overflow-y-auto space-y-1">

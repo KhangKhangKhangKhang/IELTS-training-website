@@ -150,7 +150,7 @@ const AdminSubscriptionPackages = () => {
                   Quản lý gói đăng ký
                 </h1>
                 <p className="text-sm text-[#64748b] font-medium">
-                  Tạo, sửa, ngừng kích hoạt các gói subscription cho người dùng.
+                  Tạo, sửa và quản lý trạng thái các gói đăng ký cho người dùng.
                 </p>
               </div>
             </div>
@@ -177,21 +177,21 @@ const AdminSubscriptionPackages = () => {
             value={activeCount}
             icon="✅"
             tone="cyan"
-            footer={<Badge tone="cyan">Active</Badge>}
+            footer={<Badge tone="cyan">Đang bán</Badge>}
           />
           <StatCard
             label="Nổi bật"
             value={featuredCount}
             icon="⭐"
             tone="amber"
-            footer={<Badge tone="amber">Featured</Badge>}
+            footer={<Badge tone="amber">Đề xuất</Badge>}
           />
           <StatCard
             label="Không giới hạn"
             value={unlimitedCount}
             icon="♾️"
             tone="purple"
-            footer={<Badge tone="purple">Credits = 0</Badge>}
+            footer={<Badge tone="purple">Không giới hạn lượt</Badge>}
           />
         </section>
 

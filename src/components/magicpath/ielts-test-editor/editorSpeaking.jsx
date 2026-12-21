@@ -12,9 +12,19 @@ import {
 } from "@/services/apiSpeaking";
 import { getDetailInTestAPI } from "@/services/apiDoTest";
 
-export function SpeakingEditor({ idTest, onChange }) {
+export function SpeakingEditor({
+  idTest,
+  externalActivePartId,
+  onActivePartChange,
+  onChange,
+}) {
   const [parts, setParts] = useState([]);
-  const [activePartId, setActivePartId] = useState(null);
+  const [internalActivePartId, setInternalActivePartId] = useState(null);
+  const activePartId = externalActivePartId ?? internalActivePartId;
+  const setActivePartId = (id) => {
+    setInternalActivePartId(id);
+    onActivePartChange?.(id);
+  };
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [creatingPart, setCreatingPart] = useState(false);
@@ -51,7 +61,13 @@ export function SpeakingEditor({ idTest, onChange }) {
     (async () => {
       try {
         const res = await getSpeakingQuestionsByTaskId(activePartId);
-        setQuestions(Array.isArray(res?.data) ? res.data : []);
+        const list = Array.isArray(res?.data) ? res.data : [];
+        setQuestions(list);
+        onChange?.((prev) => ({
+          ...(prev || {}),
+          parts,
+          activeQuestionsCount: list.length,
+        }));
       } catch {
         setQuestions([]);
       }

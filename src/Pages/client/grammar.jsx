@@ -39,6 +39,11 @@ import {
 } from "@/services/apiGrammar";
 import { useAuth } from "@/context/authContext";
 
+const getTypeColor = (type) => {
+  const colors = { Low: "green", Mid: "orange", High: "red" };
+  return colors[type] || "gray";
+};
+
 const Grammar = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -99,11 +104,6 @@ const Grammar = () => {
   const [grammarStats, setGrammarStats] = useState(null);
   const [loadingStats, setLoadingStats] = useState(false);
   const [weakAreas, setWeakAreas] = useState([]);
-
-  const getTypeColor = (type) => {
-    const colors = { Low: "green", Mid: "orange", High: "red" };
-    return colors[type] || "gray";
-  };
 
   useEffect(() => {
     const fetchGrammarCategories = async () => {

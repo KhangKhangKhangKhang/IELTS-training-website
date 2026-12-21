@@ -64,7 +64,7 @@ function BlankFormRow({ blank, submitted, vocabSeeds, onChange }) {
     <article className="rounded-2xl border-2 border-[#e6e6ed] bg-white p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="rounded-full bg-[#eef2ff] px-3 py-1 text-xs font-bold text-[#4338ca]">
-          Position {blank.id.split("-")[1]}
+          Vị trí {blank.id.split("-")[1]}
         </span>
         <div
           className="flex rounded-xl bg-[#f1f5f9] p-1"
@@ -80,7 +80,7 @@ function BlankFormRow({ blank, submitted, vocabSeeds, onChange }) {
                 : "text-[#64748b]"
             }`}
           >
-            <span>Text</span>
+            <span>Nhập tự do</span>
           </button>
           <button
             type="button"
@@ -91,7 +91,7 @@ function BlankFormRow({ blank, submitted, vocabSeeds, onChange }) {
                 : "text-[#64748b]"
             }`}
           >
-            <span>VocabSeed</span>
+            <span>Từ kho từ vựng</span>
           </button>
         </div>
       </div>
@@ -120,7 +120,7 @@ function BlankFormRow({ blank, submitted, vocabSeeds, onChange }) {
                 invalid ? "border-red-400 text-[#94a3b8]" : "border-[#e6e6ed] text-[#1e1b4b]"
               }`}
             >
-              <option value="">Chọn VocabSeed</option>
+              <option value="">Chọn từ trong kho từ vựng</option>
               {vocabSeeds.map((s) => (
                 <option key={s.idSeed} value={s.idSeed}>
                   {s.word}
@@ -138,7 +138,7 @@ function BlankFormRow({ blank, submitted, vocabSeeds, onChange }) {
       </label>
       {invalid && (
         <p className="mt-2 text-sm font-semibold text-red-500">
-          {blank.mode === "text" ? "Nhập đáp án" : "Chọn VocabSeed"}
+          {blank.mode === "text" ? "Nhập đáp án" : "Vui lòng chọn từ trong kho từ vựng"}
         </p>
       )}
     </article>

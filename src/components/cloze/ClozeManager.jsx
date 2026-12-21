@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  Table, Button, Modal, Form, Select, message, Popconfirm, Space, Spin, Tag,
+  Table, Button, Modal, Form, Input, Select, message, Popconfirm, Space, Spin, Tag,
 } from "antd";
 import { PlusOutlined, EditOutlined, DeleteOutlined, BookOutlined } from "@ant-design/icons";
 import { getAdminTopicsAPI } from "@/services/apiTopic";
@@ -46,6 +46,7 @@ const ClozeManager = ({ embedded = false }) => {
   const [loading, setLoading] = useState(false);
   const [topicFilter, setTopicFilter] = useState(undefined);
   const [activeFilter, setActiveFilter] = useState(undefined);
+  const [searchTitle, setSearchTitle] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
 
@@ -127,7 +128,7 @@ const ClozeManager = ({ embedded = false }) => {
 
   const handleSubmit = async () => {
     if (!title.trim() || !passageText.trim()) {
-      message.error("Title và Passage text là bắt buộc");
+      message.error("Tiêu đề và nội dung bài đọc là bắt buộc");
       return;
     }
     const placeholderCount = (passageText.match(/\{\{\s*\d+\s*\}\}/g) ?? []).length;
@@ -174,9 +175,15 @@ const ClozeManager = ({ embedded = false }) => {
     }
   };
 
-  const filtered = activeFilter === undefined
-    ? passages
-    : passages.filter((p) => Boolean(p.isActive) === activeFilter);
+  const filtered = passages.filter((p) => {
+    if (activeFilter !== undefined && Boolean(p.isActive) !== activeFilter) {
+      return false;
+    }
+    if (searchTitle.trim()) {
+      return (p.title || "").toLowerCase().includes(searchTitle.trim().toLowerCase());
+    }
+    return true;
+  });
 
   const summarizeBlank = (b) => {
     if (b.correctAnswer) return b.correctAnswer;
@@ -184,7 +191,7 @@ const ClozeManager = ({ embedded = false }) => {
       const word = seedWordById.get(b.idVocabSeed);
       if (word) return word;
     }
-    return <span className="text-[#94a3b8]">(none)</span>;
+    return <span className="text-[#94a3b8]">(chưa chọn)</span>;
   };
 
   const columns = [
@@ -276,16 +283,16 @@ const ClozeManager = ({ embedded = false }) => {
     {
       title: "Trạng thái",
       dataIndex: "isActive",
-      width: 110,
+      width: 130,
       render: (v) =>
         v ? (
           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            Active
+            Đang hiển thị
           </span>
         ) : (
           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold">
-            Draft
+            Bản nháp
           </span>
         ),
     },
@@ -325,6 +332,14 @@ const ClozeManager = ({ embedded = false }) => {
       {/* Filter & Action Card */}
       <div className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_3px_0_#e6e6ed] p-4 md:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 flex-wrap">
         <Space wrap>
+          <Input
+            allowClear
+            placeholder="Tìm theo tiêu đề bài đọc..."
+            value={searchTitle}
+            onChange={(e) => setSearchTitle(e.target.value)}
+            style={{ width: 220 }}
+            className="rounded-xl"
+          />
           <Select
             allowClear
             placeholder="Lọc theo chủ đề"
@@ -342,10 +357,10 @@ const ClozeManager = ({ embedded = false }) => {
             placeholder="Trạng thái"
             value={activeFilter}
             onChange={setActiveFilter}
-            style={{ width: 140 }}
+            style={{ width: 150 }}
             options={[
-              { label: "Active", value: true },
-              { label: "Draft", value: false },
+              { label: "Đang hiển thị", value: true },
+              { label: "Bản nháp", value: false },
             ]}
           />
           <span className="text-xs text-slate-500 font-bold ml-1">

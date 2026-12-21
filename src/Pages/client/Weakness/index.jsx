@@ -113,7 +113,7 @@ const Weakness = () => {
                         </div>
                         <div className="text-xs text-[#64748b]">
                           {errCount} lỗi
-                          {item.accuracy != null && ` · accuracy ${item.accuracy}%`}
+                          {item.accuracy != null && ` · độ chính xác ${item.accuracy}%`}
                         </div>
                       </div>
                     </li>

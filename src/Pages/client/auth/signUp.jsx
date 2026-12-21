@@ -1,6 +1,7 @@
 // Pages/client/auth/signUp.jsx
 // UI adapted from MagicPath "IELTS Auth Screens" · Logic/API calls preserved.
 import React, { useState } from "react";
+import { Modal } from "antd";
 import { motion as Motion } from "framer-motion";
 import { Eye, EyeOff, Mail, Lock } from "lucide-react";
 import API from "@/services/axios.custom";
@@ -15,6 +16,7 @@ const SignUp = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState("");
   const [agreed, setAgreed] = useState(false);
+  const [legalModal, setLegalModal] = useState(null); // "terms" | "privacy" | null
   const [formError, setFormError] = useState("");
   const navigate = useNavigate();
 
@@ -144,13 +146,29 @@ const SignUp = () => {
               </button>
               <span className="text-xs text-[#64748b] leading-relaxed">
                 Tôi đồng ý với{" "}
-                <a className="font-extrabold text-[#6366f1] hover:underline cursor-pointer">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setLegalModal("terms");
+                  }}
+                  className="font-extrabold text-[#6366f1] hover:underline cursor-pointer"
+                >
                   Điều khoản
-                </a>{" "}
+                </button>{" "}
                 và{" "}
-                <a className="font-extrabold text-[#6366f1] hover:underline cursor-pointer">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setLegalModal("privacy");
+                  }}
+                  className="font-extrabold text-[#6366f1] hover:underline cursor-pointer"
+                >
                   Chính sách bảo mật
-                </a>
+                </button>
               </span>
             </label>
 
@@ -197,6 +215,44 @@ const SignUp = () => {
           </form>
         </div>
       </Motion.div>
+
+      <Modal
+        open={Boolean(legalModal)}
+        onCancel={() => setLegalModal(null)}
+        footer={null}
+        centered
+        title={
+          legalModal === "privacy"
+            ? "Chính sách bảo mật"
+            : "Điều khoản sử dụng"
+        }
+      >
+        {legalModal === "privacy" ? (
+          <div className="space-y-3 text-sm text-[#475569] leading-relaxed">
+            <p>
+              Chúng tôi chỉ thu thập thông tin cần thiết (email, hồ sơ học tập,
+              bài làm luyện thi và bản ghi âm Speaking) để chấm điểm và cá nhân
+              hóa lộ trình IELTS của bạn.
+            </p>
+            <p>
+              Dữ liệu tài khoản và kết quả thi của bạn được bảo mật và không
+              chia sẻ cho bên thứ ba ngoài mục đích vận hành hệ thống.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-3 text-sm text-[#475569] leading-relaxed">
+            <p>
+              Khi tạo tài khoản, bạn đồng ý sử dụng nền tảng cho mục đích học
+              tập, tôn trọng quy định cộng đồng trên diễn đàn và không chia sẻ
+              tài khoản trái phép.
+            </p>
+            <p>
+              Điểm số do AI đánh giá mang tính tham khảo luyện tập; bạn có thể
+              gửi yêu cầu giáo viên chấm chi tiết khi cần.
+            </p>
+          </div>
+        )}
+      </Modal>
     </AuthShell>
   );
 };

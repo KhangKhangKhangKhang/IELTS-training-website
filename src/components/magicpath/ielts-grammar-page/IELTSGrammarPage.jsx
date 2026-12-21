@@ -190,6 +190,9 @@ export const IELTSGrammarPage = ({
   summary,
   categories: categoryList = categories,
   topics = [],
+  allTopics,
+  statusFilter: statusFilterProp,
+  onStatusFilterChange,
   activeCategory,
   onSelectCategory,
   onStartTopic,
@@ -208,82 +211,32 @@ export const IELTSGrammarPage = ({
     if (activeCategory === undefined) setInternalCat(id);
   };
 
-  // Fallback demo topics if API hasn't loaded yet
-  const demoTopics = [
-    {
-      id: 1,
-      title: "Present perfect vs. past simple",
-      desc: "Phân biệt 2 thì khi nói về hành động trong quá khứ và liên hệ với hiện tại.",
-      level: "B1",
-      duration: 12,
-      exercises: 18,
-      progress: 100,
-      status: "done",
-    },
-    {
-      id: 2,
-      title: "First &amp; second conditional",
-      desc: "Câu điều kiện loại 1 và 2 — when to use which, common mistakes.",
-      level: "B1",
-      duration: 10,
-      exercises: 15,
-      progress: 100,
-      status: "done",
-    },
-    {
-      id: 3,
-      title: "Third &amp; mixed conditionals",
-      desc: "Loại 3 và hỗn hợp — diễn tả giả định trái sự thật trong quá khứ và hiện tại.",
-      level: "B2",
-      duration: 15,
-      exercises: 20,
-      progress: 65,
-      status: "current",
-    },
-    {
-      id: 4,
-      title: "Modal verbs of speculation",
-      desc: "must / might / could / can't khi suy đoán về quá khứ và hiện tại.",
-      level: "B2",
-      duration: 14,
-      exercises: 22,
-      progress: 0,
-      status: "available",
-    },
-    {
-      id: 5,
-      title: "Passive voice in academic writing",
-      desc: "Khi nào nên dùng bị động, các cấu trúc nâng cao cho Writing Task 1.",
-      level: "C1",
-      duration: 18,
-      exercises: 24,
-      progress: 0,
-      status: "available",
-    },
-    {
-      id: 6,
-      title: "Reported speech with backshift",
-      desc: "Tường thuật lại lời nói — chuyển đổi thì, đại từ, thời gian.",
-      level: "B2",
-      duration: 16,
-      exercises: 20,
-      progress: 0,
-      status: "locked",
-    },
+  const [internalStatusFilter, setInternalStatusFilter] = useState("all");
+  const statusFilter = statusFilterProp ?? internalStatusFilter;
+  const setStatusFilter = (next) => {
+    if (onStatusFilterChange) onStatusFilterChange(next);
+    else setInternalStatusFilter(next);
+  };
+
+  const STATUS_FILTERS = [
+    { key: "all", label: "Tất cả" },
+    { key: "current", label: "Đang học" },
+    { key: "available", label: "Chưa học" },
+    { key: "done", label: "Đã thuộc" },
   ];
+
+  const baseTopics = paginatedTopics ?? topics;
   const renderedTopics =
-    paginatedTopics && paginatedTopics.length
-      ? paginatedTopics
-      : topics.length
-      ? topics
-      : demoTopics;
-  const topicsTotal = topics.length || demoTopics.length;
-  const currentTopic = renderedTopics.find((t) => t.status === "current");
+    statusFilterProp !== undefined || statusFilter === "all"
+      ? baseTopics
+      : baseTopics.filter((t) => t.status === statusFilter);
+  const topicsTotal = topics.length;
+  const currentTopic = (allTopics ?? topics).find((t) => t.status === "current");
   const stats = {
-    mastered: summary?.mastered ?? 24,
-    total: summary?.totalTopics ?? 47,
-    accuracy: summary?.overallAccuracy ?? 87,
-    streak: summary?.streakDays ?? 12,
+    mastered: summary?.mastered ?? 0,
+    total: summary?.totalTopics ?? 0,
+    accuracy: summary?.overallAccuracy ?? 0,
+    streak: summary?.streakDays ?? 0,
   };
   const currentCat = categoryList.find((c) => c.id === activeCat);
 
@@ -297,7 +250,7 @@ export const IELTSGrammarPage = ({
           <div className="relative grid md:grid-cols-[1fr_auto] gap-6 items-end">
             <div>
               <div className="text-[10px] font-bold uppercase tracking-wider opacity-90 mb-2">
-                📚 Grammar mastery
+                📚 Lộ trình ngữ pháp
               </div>
               <h1
                 className="text-3xl font-black mb-2"
@@ -472,39 +425,61 @@ export const IELTSGrammarPage = ({
 
         {/* Topics list */}
         <section>
-          <div className="flex items-baseline justify-between mb-4">
+          <div className="flex items-baseline justify-between mb-4 flex-wrap gap-3">
             <div>
               <h2
                 className="text-xl font-black text-[#1e1b4b]"
                 style={{ fontFamily: "Nunito" }}
               >
-                {currentCat?.name || "Topics"}
+                {currentCat?.name || "Chủ điểm ngữ pháp"}
               </h2>
               <div className="text-xs text-[#64748b]">
-                Học tuần tự để build kiến thức nền tảng vững
+                Học tuần tự để xây dựng kiến thức nền tảng vững chắc
               </div>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
-              {["Tất cả", "Đang học", "Chưa học", "Đã thuộc"].map((f, i) => (
+              {STATUS_FILTERS.map((f) => (
                 <button
-                  key={f}
+                  key={f.key}
+                  type="button"
+                  onClick={() => setStatusFilter(f.key)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all ${
-                    i === 0
+                    statusFilter === f.key
                       ? "bg-[#6366f1] text-white shadow-[0_2px_0_#4338ca]"
                       : "bg-white border-2 border-[#e6e6ed] text-[#64748b] hover:border-[#6366f1]"
                   }`}
                 >
-                  {f}
+                  {f.label}
                 </button>
               ))}
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {renderedTopics.map((t) => (
-              <TopicCard key={t.id} t={t} onStart={onStartTopic} />
-            ))}
-          </div>
+          {renderedTopics.length === 0 ? (
+            <div className="bg-white rounded-3xl border-2 border-[#e6e6ed] p-10 text-center">
+              <div className="text-4xl mb-2">📚</div>
+              <p className="text-sm font-extrabold text-[#1e1b4b]">
+                {statusFilter === "all"
+                  ? "Chưa có bài học nào trong danh mục này."
+                  : "Không có bài học nào thuộc trạng thái đang chọn."}
+              </p>
+              {statusFilter !== "all" && (
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter("all")}
+                  className="mt-3 px-4 py-2 rounded-xl bg-[#eef2ff] text-[#4338ca] text-xs font-extrabold hover:bg-[#e0e7ff]"
+                >
+                  Xem tất cả bài học
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {renderedTopics.map((t) => (
+                <TopicCard key={t.id} t={t} onStart={onStartTopic} />
+              ))}
+            </div>
+          )}
 
           {onPageChange && (
             <div className="mt-3">
@@ -525,7 +500,7 @@ export const IELTSGrammarPage = ({
             <div className="text-5xl">🎯</div>
             <div className="flex-1">
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#b45309] mb-1">
-                Mixed practice
+                Luyện tập tổng hợp
               </div>
               <h3
                 className="text-lg font-black text-[#1e1b4b] mb-1"
