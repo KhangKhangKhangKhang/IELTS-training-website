@@ -20,6 +20,7 @@ import {
 } from "@ant-design/icons";
 import { updateTestInfoAPI } from "@/services/apiTest";
 import { useNavigate } from "react-router";
+import { LEVEL_OPTIONS, formatLevel } from "@/utils/humanLabels";
 
 const { TextArea: AntTextArea } = Input;
 const { Option } = Select;
@@ -47,7 +48,7 @@ const TestInfoEditor = ({ exam, onUpdate, defaultEditing = false, onClose }) => 
       form.setFieldsValue({
         title: exam.title,
         description: exam.description,
-        level: exam.level || "EASY",
+        level: exam.level || "Mid",
         duration: exam.duration,
         numberQuestion: exam.numberQuestion,
       });
@@ -132,14 +133,14 @@ const TestInfoEditor = ({ exam, onUpdate, defaultEditing = false, onClose }) => 
             </h3>
             <div className="flex items-center gap-2 flex-wrap mt-2 text-xs font-bold text-[#64748b]">
               <Tag color="blue">{exam.testType}</Tag>
-              <span>{exam.level || "EASY"}</span>
-              <span>{exam.duration} min</span>
-              <span>{exam.numberQuestion} questions</span>
+              <span>{formatLevel(exam.level || "Mid")}</span>
+              <span>{exam.duration} phút</span>
+              <span>{exam.numberQuestion} câu</span>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <Button onClick={() => navigate("/teacher/testManager")}>Back to manager</Button>
+            <Button onClick={() => navigate("/admin/testManager")}>Quay lại kho đề</Button>
             <Button type="primary" icon={<EditOutlined />} onClick={() => setIsEditing(true)}>
               Edit settings
             </Button>
@@ -239,11 +240,13 @@ const TestInfoEditor = ({ exam, onUpdate, defaultEditing = false, onClose }) => 
               Exam controls
             </div>
             <div className="space-y-3">
-              <Form.Item name="level" label="Difficulty">
+              <Form.Item name="level" label="Độ khó">
                 <Select className="w-full">
-                  <Option value="EASY">Easy</Option>
-                  <Option value="MEDIUM">Medium</Option>
-                  <Option value="HARD">Hard</Option>
+                  {LEVEL_OPTIONS.map((opt) => (
+                    <Option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </Option>
+                  ))}
                 </Select>
               </Form.Item>
               <Form.Item name="duration" label="Duration (min)">

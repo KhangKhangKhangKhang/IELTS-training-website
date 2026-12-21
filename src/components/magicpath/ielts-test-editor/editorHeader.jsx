@@ -2,6 +2,26 @@ import React, { useState } from "react";
 import { Modal } from "antd";
 import { SKILL_META, StackedButton } from "./editorUI";
 import TestInfoEditor from "@/components/test/teacher/TestInfoEditor";
+import { formatLevel } from "@/utils/humanLabels";
+
+const APPROVAL_BADGE = {
+  DRAFT: {
+    label: "Bản nháp · Chưa gửi duyệt",
+    cls: "bg-slate-100 text-slate-700 border border-slate-200",
+  },
+  PENDING_APPROVAL: {
+    label: "Đang chờ Admin khác duyệt",
+    cls: "bg-amber-100 text-amber-800 border border-amber-200",
+  },
+  APPROVED: {
+    label: "Đã duyệt · Đang công khai",
+    cls: "bg-emerald-100 text-emerald-800 border border-emerald-200",
+  },
+  REJECTED: {
+    label: "Bị từ chối · Cần chỉnh sửa",
+    cls: "bg-rose-100 text-rose-700 border border-rose-200",
+  },
+};
 
 export function EditorHeader({
   skill,
@@ -26,7 +46,7 @@ export function EditorHeader({
       ? "Prompt"
       : "Topics & Questions";
   const questionsLabel =
-    skill === "WRITING" || skill === "SPEAKING" ? null : "❓ Questions";
+    skill === "WRITING" || skill === "SPEAKING" ? null : "Câu hỏi";
 
   const tabs = [
     ...(hasContentTab
@@ -59,14 +79,29 @@ export function EditorHeader({
               {meta.label}
             </span>
           </div>
-          <div className="flex items-center gap-2 mt-0.5">
+          <div className="flex items-center gap-2 mt-0.5 flex-wrap">
             <h1 className="text-lg font-black text-[#1e1b4b] truncate">
               {exam?.title || "Untitled test"}
             </h1>
-            <span className="text-[10px] font-extrabold uppercase bg-[#d1fae5] text-[#047857] px-2 py-0.5 rounded-full">
-              Đã lưu · Sẵn sàng
-            </span>
+            {(() => {
+              const st = APPROVAL_BADGE[exam?.approvalStatus || "DRAFT"] || APPROVAL_BADGE.DRAFT;
+              return (
+                <span className={`text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full ${st.cls}`}>
+                  {st.label}
+                </span>
+              );
+            })()}
           </div>
+          {exam?.approvalStatus === "REJECTED" && exam?.rejectionReason && (
+            <div className="mt-1.5 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-1.5">
+              Lý do từ chối: {exam.rejectionReason}
+            </div>
+          )}
+          {exam?.approvalStatus === "APPROVED" && (
+            <div className="mt-1 text-[11px] font-semibold text-amber-700">
+              Lưu ý: chỉnh sửa nội dung đề đã công khai sẽ chuyển đề về Bản nháp để Admin khác duyệt lại.
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-2 flex-wrap justify-end">
@@ -79,7 +114,7 @@ export function EditorHeader({
             <span>
               <span className="block text-[10px] font-extrabold uppercase tracking-wider text-[#64748b]">Settings</span>
               <span className="block text-xs font-black text-[#1e1b4b]">
-                {exam?.level || "EASY"} · {exam?.duration || 0} min · {exam?.numberQuestion || 0} Qs
+                {formatLevel(exam?.level || "Mid")} · {exam?.duration || 0} phút · {exam?.numberQuestion || 0} câu
               </span>
             </span>
           </button>
@@ -90,7 +125,11 @@ export function EditorHeader({
             Import PDF
           </StackedButton>
           <StackedButton tone="indigo" onClick={onPublish} disabled={busy}>
-            ✓ Hoàn tất
+            {exam?.approvalStatus === "PENDING_APPROVAL"
+              ? "Đang chờ duyệt"
+              : exam?.approvalStatus === "APPROVED"
+              ? "Về kho đề"
+              : "Gửi Admin duyệt"}
           </StackedButton>
         </div>
       </div>

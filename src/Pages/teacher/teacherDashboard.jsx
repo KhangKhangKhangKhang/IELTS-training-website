@@ -29,12 +29,8 @@ const FONT_HEAD = { fontFamily: "Nunito" };
 
 const formatGreetingDate = () => {
   const d = new Date();
-  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  const months = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-  ];
-  return `${days[d.getDay()]}, ${d.getDate()} ${months[d.getMonth()]}`;
+  const days = ["Chủ nhật", "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7"];
+  return `${days[d.getDay()]}, ${d.getDate()} tháng ${d.getMonth() + 1}`;
 };
 
 const formatRelative = (iso) => {
@@ -44,10 +40,10 @@ const formatRelative = (iso) => {
   const diff = Date.now() - d.getTime();
   const min = 60_000;
   const hour = 60 * min;
-  if (diff < min) return "Just now";
-  if (diff < hour) return `${Math.floor(diff / min)} min ago`;
-  if (diff < 24 * hour) return `${Math.floor(diff / hour)} hr ago`;
-  return `${Math.floor(diff / (24 * hour))} days ago`;
+  if (diff < min) return "Vừa xong";
+  if (diff < hour) return `${Math.floor(diff / min)} phút trước`;
+  if (diff < 24 * hour) return `${Math.floor(diff / hour)} giờ trước`;
+  return `${Math.floor(diff / (24 * hour))} ngày trước`;
 };
 
 const computeDelta = (current, previous) => {
@@ -68,7 +64,7 @@ const PRIORITY_STYLE = {
   medium: "bg-amber-50 text-[#b45309] border border-amber-100",
   low: "bg-emerald-50 text-[#047857] border border-emerald-100",
 };
-const PRIORITY_LABEL = { high: "Urgent", medium: "Med", low: "Low" };
+const PRIORITY_LABEL = { high: "Gấp", medium: "Ưu tiên", low: "Bình thường" };
 
 const SKILL_LABEL = {
   READING: "Reading",
@@ -201,7 +197,7 @@ const TeacherDashboard = () => {
             getDashboardSkillPerformanceAPI(),
             getDashboardTopPerformersAPI(),
             getDashboardTopStreaksAPI(),
-            getRecentSubmissionsAPI(5),
+            getRecentSubmissionsAPI(20),
           ]);
         if (!isMounted) return;
         setOverview(overviewData);
@@ -251,7 +247,7 @@ const TeacherDashboard = () => {
   }, [user?.idUser, selectedMonth]);
 
   const userName = useMemo(
-    () => user?.fullName || user?.nameUser || "Teacher",
+    () => user?.fullName || user?.nameUser || "Giáo viên",
     [user],
   );
 
@@ -290,12 +286,15 @@ const TeacherDashboard = () => {
   );
 
   // Filter for submissions
-  const filterTabs = ["All", "Writing", "Speaking"];
-  const [activeFilter, setActiveFilter] = useState("All");
+  const filterTabs = [
+    { key: "ALL", label: "Tất cả" },
+    { key: "WRITING", label: "Writing" },
+    { key: "SPEAKING", label: "Speaking" },
+  ];
+  const [activeFilter, setActiveFilter] = useState("ALL");
   const filteredSubmissions = useMemo(() => {
-    if (activeFilter === "All") return submissionsEnriched;
-    const target = activeFilter === "Writing" ? "WRITING" : "SPEAKING";
-    return submissionsEnriched.filter((s) => s.type === target);
+    if (activeFilter === "ALL") return submissionsEnriched;
+    return submissionsEnriched.filter((s) => s.type === activeFilter);
   }, [submissionsEnriched, activeFilter]);
 
   // Pagination for submissions queue
@@ -316,11 +315,9 @@ const TeacherDashboard = () => {
     setQueuePage(1);
   }, [activeFilter]);
 
-  // Quick actions (chỉ gồm các chức năng dành cho Giáo viên, không cho xem danh sách user)
+  // Quick actions (chỉ gồm các chức năng dành cho Giáo viên; tạo/duyệt đề thuộc quyền Admin)
   const quickActions = [
     { icon: "📋", label: "Chấm bài chờ duyệt", hint: "Writing & Speaking", to: "/teacher/teacher-review" },
-    { icon: "📝", label: "Tạo đề thi mới", hint: "Soạn đề / Import PDF", to: "/teacher/testManager/testCreate" },
-    { icon: "🗂️", label: "Quản lý kho đề", hint: "Chỉnh sửa bộ đề", to: "/teacher/testManager" },
     { icon: "📘", label: "Bài học Ngữ pháp", hint: "Lý thuyết & bài tập", to: "/teacher/grammar" },
     { icon: "📚", label: "Kho từ vựng", hint: "Từ vựng & bài Cloze", to: "/teacher/vocabulary" },
     { icon: "🛡️", label: "Kiểm duyệt diễn đàn", hint: "Duyệt bài thảo luận", to: "/teacher/moderation" },
@@ -378,7 +375,7 @@ const TeacherDashboard = () => {
               className="text-lg sm:text-xl font-black text-[#1e1b4b] truncate leading-tight"
               style={FONT_HEAD}
             >
-              Good morning, {userName} 👋
+              Xin chào, {userName} 👋
             </h1>
           </div>
 
@@ -386,9 +383,9 @@ const TeacherDashboard = () => {
             <StackedButton
               tone="indigo"
               size="md"
-              onClick={() => navigate("/teacher/testManager/testCreate")}
+              onClick={() => navigate("/teacher/teacher-review")}
             >
-              + Create new test
+              Chấm bài chờ duyệt
             </StackedButton>
           </div>
         </header>
@@ -467,18 +464,18 @@ const TeacherDashboard = () => {
           {/* Radar skill (col-span-7) */}
           <section className="lg:col-span-7 flex flex-col bg-white rounded-2xl border border-[#eef0f4] shadow-[0_1px_3px_rgba(30,27,75,0.04)] p-5 sm:p-6">
             <CardHeader
-              eyebrow="Skill analytics"
-              title="IELTS 4-skill performance"
-              subtitle="Average band score across all current students · updated today"
+              eyebrow="Phân tích kỹ năng"
+              title="Năng lực 4 kỹ năng IELTS"
+              subtitle="Điểm Band trung bình của học viên toàn hệ thống · cập nhật hôm nay"
               right={
                 <div className="flex items-center gap-3 text-[12px] font-bold">
                   <span className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-sm bg-[#6366f1]" />
-                    Medium
+                    Trung bình
                   </span>
                   <span className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-sm border border-dashed border-[#94a3b8]" />
-                    Target 7.5
+                    Mục tiêu 7.5
                   </span>
                 </div>
               }
@@ -491,7 +488,7 @@ const TeacherDashboard = () => {
             <div className="flex-1 bg-white rounded-2xl border border-[#eef0f4] shadow-[0_1px_3px_rgba(30,27,75,0.04)] p-5">
               <div className="flex items-center justify-between mb-3">
                 <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#94a3b8]">
-                  Action nhanh
+                  Tác vụ nhanh
                 </div>
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
               </div>
@@ -520,13 +517,13 @@ const TeacherDashboard = () => {
 
             <div className="bg-gradient-to-br from-indigo-500 to-violet-600 rounded-2xl p-5 text-white shadow-[0_8px_24px_rgba(99,102,241,0.25)]">
               <div className="text-[10px] font-extrabold uppercase tracking-wider opacity-90">
-                Today
+                Hôm nay
               </div>
               <div className="text-2xl font-black mt-1 tabular-nums" style={FONT_HEAD}>
-                {overview.reviewsToday} tests
+                {overview.reviewsToday} bài
               </div>
               <div className="text-[12px] opacity-90 font-semibold">
-                Graded · target {dailyTarget} tests/day
+                Đã chấm · mục tiêu {dailyTarget} bài/ngày
               </div>
               <div className="mt-3 h-1.5 bg-white/20 rounded-full overflow-hidden">
                 <div
@@ -535,7 +532,7 @@ const TeacherDashboard = () => {
                 />
               </div>
               <div className="text-[10px] opacity-80 mt-2 font-bold">
-                {dailyProgress}% daily target
+                Đạt {dailyProgress}% mục tiêu ngày
               </div>
             </div>
           </aside>
@@ -548,36 +545,37 @@ const TeacherDashboard = () => {
             <div className="h-1 bg-gradient-to-r from-[#6366f1] via-[#a855f7] to-[#fb7185]" />
             <div className="p-5 sm:p-6 flex-1 flex flex-col min-h-0">
               <CardHeader
-                eyebrow="Queue"
+                eyebrow="Hàng đợi"
                 eyebrowClass="text-[#fb7185]"
-                title="Tests to grade"
-                subtitle={`${submissionsEnriched.length} tests are waiting for your review. Start to keep SLA under 24h.`}
+                title="Bài chờ chấm"
+                subtitle={`${submissionsEnriched.length} bài gần nhất đang chờ nhận chấm.`}
                 right={
                   <div className="flex flex-col items-end gap-1.5">
                     <div className="flex bg-[#f5f6fa] rounded-lg p-0.5 text-[11px]">
                       {filterTabs.map((t) => (
                         <button
-                          key={t}
-                          onClick={() => setActiveFilter(t)}
+                          key={t.key}
+                          onClick={() => {
+                            setActiveFilter(t.key);
+                            setQueuePage(1);
+                          }}
                           className={`px-2.5 py-1 rounded-md font-bold transition-colors ${
-                            activeFilter === t
+                            activeFilter === t.key
                               ? "bg-white text-[#6366f1] shadow-sm"
                               : "text-[#64748b]"
                           }`}
                         >
-                          {t}
+                          {t.label}
                         </button>
                       ))}
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="relative flex h-2 w-2">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
-                        <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500" />
-                      </span>
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-rose-600">
-                        Live
-                      </span>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate("/teacher/teacher-review")}
+                      className="text-[11px] font-extrabold text-[#6366f1] hover:underline"
+                    >
+                      Xem toàn bộ →
+                    </button>
                   </div>
                 }
               />
@@ -585,12 +583,12 @@ const TeacherDashboard = () => {
               <div className="space-y-1.5 flex-1 min-h-0 overflow-y-auto">
                 {loading && (
                   <div className="p-6 text-center text-[#64748b] text-sm">
-                    Loading...
+                    Đang tải...
                   </div>
                 )}
                 {!loading && filteredSubmissions.length === 0 && (
                   <div className="p-6 text-center text-[#64748b] text-sm">
-                    No tests waiting
+                    Không có bài nào đang chờ chấm
                   </div>
                 )}
                 {!loading &&
@@ -640,7 +638,7 @@ const TeacherDashboard = () => {
                             }}
                             className="px-3 py-1.5 rounded-lg bg-[#6366f1] text-white font-bold text-xs flex-none shadow-sm group-hover:bg-[#4f46e5] transition-colors"
                           >
-                            Grade
+                            Chấm bài
                           </button>
                         )}
                       </div>
@@ -651,14 +649,14 @@ const TeacherDashboard = () => {
               {filteredSubmissions.length > 0 && (
                 <div className="pt-3 mt-4 border-t border-[#eef0f4] flex items-center justify-between text-[12px] gap-2">
                   <span className="text-[#94a3b8] font-semibold">
-                    Page {queuePageSafe}/{queueTotalPages} · {filteredSubmissions.length} tests
+                    Trang {queuePageSafe}/{queueTotalPages} · {filteredSubmissions.length} bài
                   </span>
                   <div className="flex items-center gap-1">
                     <button
                       onClick={() => setQueuePage((p) => Math.max(1, p - 1))}
                       disabled={queuePageSafe === 1}
                       className="h-7 w-7 rounded-md border border-[#eef0f4] text-[#64748b] hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-transparent transition flex items-center justify-center"
-                      title="Previous page"
+                      title="Trang trước"
                     >
                       ‹
                     </button>
@@ -683,7 +681,7 @@ const TeacherDashboard = () => {
                       }
                       disabled={queuePageSafe === queueTotalPages}
                       className="h-7 w-7 rounded-md border border-[#eef0f4] text-[#64748b] hover:bg-slate-50 disabled:opacity-40 disabled:hover:bg-transparent transition flex items-center justify-center"
-                      title="Page sau"
+                      title="Trang sau"
                     >
                       ›
                     </button>
@@ -696,15 +694,15 @@ const TeacherDashboard = () => {
           {/* Top performers (col-span-5) — fixed height = queue */}
           <section className="lg:col-span-5 flex flex-col bg-white rounded-2xl border border-[#eef0f4] shadow-[0_1px_3px_rgba(30,27,75,0.04)] p-5 sm:p-6 h-[480px]">
             <CardHeader
-              eyebrow="Top students"
+              eyebrow="Học viên nổi bật"
               eyebrowClass="text-[#d97706]"
-              title="Top 5 by band score"
-              subtitle="Ranked by average band of completed tests"
+              title="Top 5 theo điểm Band"
+              subtitle="Xếp hạng theo Band trung bình các bài đã hoàn thành"
             />
             <div className="mt-4 space-y-2.5 flex-1">
               {!loading && topPerformersRanked.length === 0 && (
                 <div className="p-6 text-center text-[#64748b] text-sm">
-                  No data yet
+                  Chưa có dữ liệu
                 </div>
               )}
               {topPerformersRanked.map((s) => (
@@ -721,7 +719,7 @@ const TeacherDashboard = () => {
                       {s.nameUser}
                     </div>
                     <div className="text-[10px] text-[#94a3b8] font-semibold mt-0.5">
-                      {s.totalTestsTaken} tests done
+                      {s.totalTestsTaken} bài đã làm
                     </div>
                   </div>
                   <div className="px-2.5 py-1 rounded-lg bg-indigo-50 text-[#6366f1] font-extrabold text-xs flex-none border border-indigo-100 tabular-nums">
@@ -737,17 +735,17 @@ const TeacherDashboard = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start mt-5">
           <section className="lg:col-span-12 bg-white rounded-2xl border border-[#eef0f4] shadow-[0_1px_3px_rgba(30,27,75,0.04)] p-5 sm:p-6">
             <CardHeader
-              eyebrow="Streaks"
+              eyebrow="Chuỗi học tập"
               eyebrowClass="text-[#ea580c]"
-              title="Top streak"
-              subtitle="Students with the most consistent learning pace"
+              title="Top chuỗi ngày học (Streak)"
+              subtitle="Những học viên duy trì nhịp học đều đặn nhất"
             />
             <div className="space-y-1">
               {loading && (
-                <div className="text-xs text-center text-[#64748b] py-3">Loading...</div>
+                <div className="text-xs text-center text-[#64748b] py-3">Đang tải...</div>
               )}
               {!loading && topStreaksRanked.length === 0 && (
-                <div className="text-xs text-center text-[#64748b] py-3">No data yet</div>
+                <div className="text-xs text-center text-[#64748b] py-3">Chưa có dữ liệu</div>
               )}
               {topStreaksRanked.map((s) => (
                 <div

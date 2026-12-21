@@ -14,6 +14,7 @@ import { createTestAPI } from "@/services/apiTest";
 import { useAuth } from "@/context/authContext";
 import { useLocation, useNavigate } from "react-router-dom";
 import RichTextEditor from "@/components/ui/RichTextEditor";
+import { SkillIconBadge, SkillGlyph } from "@/components/ui/AppIcons";
 
 // ---------- Tokens (match MagicPath IELTS Create Test) ----------
 const COLORS = {
@@ -32,10 +33,10 @@ const TEST_TYPES = [
 ];
 
 const LEVELS = [
-  { value: "Low", label: "Low", color: "#10b981" },
-  { value: "Mid", label: "Mid", color: "#f59e0b" },
-  { value: "High", label: "High", color: "#ef4444" },
-  { value: "Great", label: "Great", color: "#7e22ce" },
+  { value: "Low", label: "Cơ bản", color: "#10b981" },
+  { value: "Mid", label: "Trung bình", color: "#f59e0b" },
+  { value: "High", label: "Cao", color: "#ef4444" },
+  { value: "Great", label: "Nâng cao", color: "#7e22ce" },
 ];
 
 const STEPS = [
@@ -236,11 +237,15 @@ const TestCreate = () => {
               }
             >
               <div
-                className={`w-12 h-12 rounded-2xl flex items-center justify-center text-2xl flex-none ${
-                  sel ? "bg-white/20" : "bg-[#f8f8fc]"
+                className={`w-12 h-12 rounded-2xl flex items-center justify-center flex-none ${
+                  sel ? "bg-white/20 text-white" : ""
                 }`}
               >
-                {s.icon}
+                {sel ? (
+                  <SkillGlyph skill={s.value} className="w-6 h-6" />
+                ) : (
+                  <SkillIconBadge skill={s.value} size="lg" variant="soft" />
+                )}
               </div>
               <div className="min-w-0 flex-1">
                 <div className={`font-black ${sel ? "text-white" : "text-[#1e1b4b]"}`}>

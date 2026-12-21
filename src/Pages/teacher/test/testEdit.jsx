@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { Spin, message } from "antd";
 import { getDetailInTestAPI } from "@/services/apiDoTest";
+import { submitTestForApprovalAPI } from "@/services/apiTest";
 import PdfImportModal from "@/components/test/teacher/PdfImportModal";
 import { IELTSTestEditor } from "@/components/magicpath/ielts-test-editor/IELTSTestEditor";
 
@@ -43,7 +44,7 @@ const TestEdit = () => {
     setExam(updatedExam);
   };
 
-  const handlePdfImportSuccess = async (importedIdTest) => {
+  const handlePdfImportSuccess = async () => {
     try {
       setLoading(true);
       const res = await getDetailInTestAPI(resolvedTestId);
@@ -68,15 +69,35 @@ const TestEdit = () => {
       message.warning("No test ID to preview");
       return;
     }
-    const basePath = location.pathname.startsWith("/admin") ? "/admin" : "/teacher";
-    const url = `${basePath}/testManager/testDetail/${resolvedTestId}?preview=teacher`;
+    const url = `/admin/testManager/testDetail/${resolvedTestId}?preview=teacher`;
     window.open(url, "_blank", "noopener,noreferrer");
   };
 
-  const handlePublish = () => {
-    const basePath = location.pathname.startsWith("/admin") ? "/admin" : "/teacher";
-    message.success("Đề thi đã được lưu vào hệ thống và sẵn sàng cho học viên!");
-    navigate(`${basePath}/testManager`);
+  const handlePublish = async () => {
+    if (!resolvedTestId) return;
+    if (exam?.approvalStatus === "PENDING_APPROVAL") {
+      message.info("Đề thi này đang chờ một Admin khác phê duyệt.");
+      navigate("/admin/testManager?status=PENDING_APPROVAL");
+      return;
+    }
+    if (exam?.approvalStatus === "APPROVED") {
+      message.success("Đề thi đã được phê duyệt và công khai.");
+      navigate("/admin/testManager");
+      return;
+    }
+    try {
+      setLoading(true);
+      await submitTestForApprovalAPI(resolvedTestId);
+      message.success("Đã gửi đề thi thành công — đang chờ một Admin khác duyệt để công khai!");
+      navigate("/admin/testManager?status=PENDING_APPROVAL");
+    } catch (err) {
+      const msg =
+        err?.response?.data?.message ||
+        "Không thể gửi duyệt đề thi. Vui lòng kiểm tra nội dung câu hỏi.";
+      message.error(Array.isArray(msg) ? msg.join(", ") : msg);
+    } finally {
+      setLoading(false);
+    }
   };
 
   if (loading) {
