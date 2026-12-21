@@ -187,23 +187,26 @@ const GrammarLessonPage = () => {
 
             {/* Progress & quick stats */}
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-white/90">
-              <span>
-                📝 <strong>{lesson.exerciseCount}</strong> bài tập
+              <span className="inline-flex items-center gap-1.5">
+                <BookOpen size={15} />
+                <strong>{lesson.exerciseCount}</strong> bài tập
               </span>
               {lesson.progress.totalAttempts > 0 && (
                 <>
-                  <span>
-                    📊 Độ chính xác: <strong>{lesson.progress.accuracy}%</strong>
+                  <span className="inline-flex items-center gap-1.5">
+                    <CheckCircle2 size={15} />
+                    Độ chính xác: <strong>{lesson.progress.accuracy}%</strong>
                   </span>
-                  <span>
-                    🎯 Tiến độ: <strong>{lesson.progress.percentage}%</strong>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Sparkles size={15} />
+                    Tiến độ: <strong>{lesson.progress.percentage}%</strong>
                   </span>
                 </>
               )}
             </div>
 
             {lesson.progress.percentage > 0 && (
-              <div className="max-w-md h-2 bg-white/20 rounded-full overflow-hidden">
+              <div className="max-w-md h-2.5 bg-slate-900/25 ring-1 ring-inset ring-white/20 rounded-full overflow-hidden p-[2px]">
                 <div
                   className="h-full bg-gradient-to-r from-[#34d399] to-[#a7f3d0] rounded-full transition-all"
                   style={{ width: `${lesson.progress.percentage}%` }}

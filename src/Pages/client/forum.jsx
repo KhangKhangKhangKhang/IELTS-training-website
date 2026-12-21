@@ -301,55 +301,42 @@ function PostCard({ post, currentUserId, onReload, isModerator, moderationPath }
           </div>
         </div>
         <div className="flex items-center gap-1">
-          <div className="relative" ref={menuRef}>
-            <button
-              onClick={() => setMenuOpen((v) => !v)}
-              className={`w-9 h-9 rounded-xl transition-colors ${
-                menuOpen
-                  ? "bg-slate-100 text-slate-700"
-                  : "hover:bg-[#f1f1f6] text-[#94a3b8]"
-              } font-black`}
-            >
-              ⋯
-            </button>
-            {menuOpen && (
-              <div className="absolute right-0 top-10 z-30 w-48 rounded-xl bg-white border-2 border-[#e6e6ed] shadow-[0_4px_0_#e6e6ed] py-1.5 animate-in fade-in slide-in-from-top-2">
-                {canEditDelete && (
-                  <>
-                    <button
-                      onClick={() => {
-                        setMenuOpen(false);
-                        setEditing(true);
-                      }}
-                      className="w-full text-left px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition flex items-center gap-2"
-                    >
-                      <span>✏️</span> {isAuthor ? "Sửa bài viết" : "Sửa (quản trị)"}
-                    </button>
-                    <button
-                      onClick={() => {
-                        setMenuOpen(false);
-                        handleDelete();
-                      }}
-                      className="w-full text-left px-3 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50 transition flex items-center gap-2"
-                    >
-                      <span>🗑️</span> {isAuthor ? "Xóa bài viết" : "Xóa (quản trị)"}
-                    </button>
-                  </>
-                )}
-                {!canEditDelete && (
+          {canEditDelete && (
+            <div className="relative" ref={menuRef}>
+              <button
+                onClick={() => setMenuOpen((v) => !v)}
+                className={`w-9 h-9 rounded-xl transition-colors ${
+                  menuOpen
+                    ? "bg-slate-100 text-slate-700"
+                    : "hover:bg-[#f1f1f6] text-[#94a3b8]"
+                } font-black`}
+              >
+                ⋯
+              </button>
+              {menuOpen && (
+                <div className="absolute right-0 top-10 z-30 w-48 rounded-xl bg-white border-2 border-[#e6e6ed] shadow-[0_4px_0_#e6e6ed] py-1.5 animate-in fade-in slide-in-from-top-2">
                   <button
                     onClick={() => {
                       setMenuOpen(false);
-                      message.info("Đã gửi báo cáo. Cảm ơn bạn!");
+                      setEditing(true);
                     }}
                     className="w-full text-left px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition flex items-center gap-2"
                   >
-                    <span>🚩</span> Báo cáo bài viết
+                    <span>✏️</span> {isAuthor ? "Sửa bài viết" : "Sửa (quản trị)"}
                   </button>
-                )}
-              </div>
-            )}
-          </div>
+                  <button
+                    onClick={() => {
+                      setMenuOpen(false);
+                      handleDelete();
+                    }}
+                    className="w-full text-left px-3 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50 transition flex items-center gap-2"
+                  >
+                    <span>🗑️</span> {isAuthor ? "Xóa bài viết" : "Xóa (quản trị)"}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

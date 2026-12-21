@@ -3,9 +3,11 @@ import Listening from "@/components/test/type/listening";
 import Reading from "@/components/test/type/reading";
 import Writing from "@/components/test/type/writing";
 import Speaking from "@/components/test/type/speaking";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Spin } from "antd";
 import { getDetailInTestAPI, getTestPreviewAPI } from "@/services/apiDoTest";
+import { ClipboardList } from "lucide-react";
+import ExamSecurityGate from "@/components/test/security/ExamSecurityGate";
 
 const testComponents = {
   LISTENING: Listening,
@@ -32,6 +34,8 @@ const TestDetail = () => {
   const [test, setTest] = useState(null);
   const [loading, setLoading] = useState(!testType);
   const [preview, setPreview] = useState(null);
+  const [examFinished, setExamFinished] = useState(false);
+  const forceSubmitRef = useRef(null);
 
   const resolvedType = (test?.testType || testType || "").toUpperCase();
   const Comp = testComponents[resolvedType];
@@ -108,7 +112,8 @@ const TestDetail = () => {
         <div className="max-w-4xl mx-auto mt-4 mb-2 p-4 rounded-2xl border-2 border-[#e6e6ed] bg-white">
           <div className="flex items-center justify-between mb-2">
             <h3 className="text-base font-extrabold text-[#1e1b4b] flex items-center gap-2">
-              📋 Cấu trúc đề ({preview.totalQuestions} câu)
+              <ClipboardList className="w-4 h-4 text-indigo-600" />
+              Cấu trúc đề ({preview.totalQuestions} câu)
             </h3>
             <span className="text-xs text-[#64748b]">{preview.testType} · {preview.level}</span>
           </div>
@@ -132,12 +137,23 @@ const TestDetail = () => {
           </div>
         </div>
       )}
-      <Comp
-        idTest={idTest}
-        duration={duration || test?.duration}
-        initialTestResult={initialTestResult}
-      previewMode={previewMode}
-      />
+      <ExamSecurityGate
+        skill={resolvedType}
+        enabled={!previewMode}
+        isSubmitted={examFinished}
+        onForceSubmit={() => {
+          forceSubmitRef.current?.();
+        }}
+      >
+        <Comp
+          idTest={idTest}
+          duration={duration || test?.duration}
+          initialTestResult={initialTestResult}
+          previewMode={previewMode}
+          forceSubmitRef={forceSubmitRef}
+          onExamFinished={() => setExamFinished(true)}
+        />
+      </ExamSecurityGate>
     </>
   );
 };

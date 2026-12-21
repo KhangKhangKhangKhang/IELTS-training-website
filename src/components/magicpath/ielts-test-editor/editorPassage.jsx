@@ -19,6 +19,44 @@ export function PassageEditor({ onChange }) {
   const [imageUrl, setImageUrl] = useState(null);
   const [loadingPart, setLoadingPart] = useState(false);
   const [saving, setSaving] = useState(false);
+  const textareaRef = useRef(null);
+
+  const applyFormat = (type) => {
+    const el = textareaRef.current;
+    if (!el) return;
+    const start = el.selectionStart ?? content.length;
+    const end = el.selectionEnd ?? content.length;
+    const selected = content.slice(start, end);
+    const placeholder = selected || "Nội dung";
+    let replacement = placeholder;
+    if (type === "B") replacement = `<strong>${placeholder}</strong>`;
+    else if (type === "I") replacement = `<em>${placeholder}</em>`;
+    else if (type === "U") replacement = `<u>${placeholder}</u>`;
+    else if (type === "H1") replacement = `<h2>${placeholder}</h2>`;
+    else if (type === "H2") replacement = `<h3>${placeholder}</h3>`;
+    else if (type === "UL") {
+      const items = (selected || "Mục 1\nMục 2")
+        .split("\n")
+        .filter((l) => l.trim())
+        .map((l) => `  <li>${l.trim()}</li>`)
+        .join("\n");
+      replacement = `<ul>\n${items}\n</ul>`;
+    } else if (type === "OL") {
+      const items = (selected || "Mục 1\nMục 2")
+        .split("\n")
+        .filter((l) => l.trim())
+        .map((l) => `  <li>${l.trim()}</li>`)
+        .join("\n");
+      replacement = `<ol>\n${items}\n</ol>`;
+    }
+    const next = `${content.slice(0, start)}${replacement}${content.slice(end)}`;
+    setContent(next);
+    requestAnimationFrame(() => {
+      el.focus();
+      const cursor = start + replacement.length;
+      el.setSelectionRange(cursor, cursor);
+    });
+  };
 
   // Keep latest onChange in a ref so the fetch effect doesn't refire
   // every parent render (which previously reset title/content to "" and
@@ -200,17 +238,17 @@ export function PassageEditor({ onChange }) {
       ) : (
         <div className="bg-white rounded-3xl border-2 border-[#e6e6ed] shadow-[0_3px_0_#e6e6ed] overflow-hidden">
           <div className="px-4 py-2.5 border-b-2 border-[#e6e6ed] bg-[#fafafc] flex items-center gap-1.5 flex-wrap">
-            <ToolbarBtn label="B" />
-            <ToolbarBtn label="I" />
-            <ToolbarBtn label="U" />
+            <ToolbarBtn label="B" title="In đậm" onClick={() => applyFormat("B")} />
+            <ToolbarBtn label="I" title="In nghiêng" onClick={() => applyFormat("I")} />
+            <ToolbarBtn label="U" title="Gạch chân" onClick={() => applyFormat("U")} />
             <span className="w-px h-5 bg-[#e6e6ed] mx-1" />
-            <ToolbarBtn label="H1" />
-            <ToolbarBtn label="H2" />
+            <ToolbarBtn label="H1" title="Tiêu đề lớn" onClick={() => applyFormat("H1")} />
+            <ToolbarBtn label="H2" title="Tiêu đề nhỏ" onClick={() => applyFormat("H2")} />
             <span className="w-px h-5 bg-[#e6e6ed] mx-1" />
-            <ToolbarBtn label="•" />
-            <ToolbarBtn label="1." />
+            <ToolbarBtn label="•" title="Danh sách chấm" onClick={() => applyFormat("UL")} />
+            <ToolbarBtn label="1." title="Danh sách số" onClick={() => applyFormat("OL")} />
             <span className="ml-auto text-xs text-[#64748b] font-bold">
-              {numberParagraph} paragraphs · {wordCount.toLocaleString()} words · {readMinutes} min read
+              {numberParagraph} đoạn · {wordCount.toLocaleString("vi-VN")} từ · ~{readMinutes} phút đọc
             </span>
           </div>
 
@@ -219,14 +257,15 @@ export function PassageEditor({ onChange }) {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               className="w-full text-2xl font-black text-[#1e1b4b] outline-none"
-              placeholder="Passage title..."
+              placeholder="Tiêu đề bài đọc..."
             />
 
             <textarea
+              ref={textareaRef}
               value={content}
               onChange={(e) => setContent(e.target.value)}
               className="w-full text-[15px] leading-relaxed text-[#1e1b4b] outline-none resize-none min-h-[400px]"
-              placeholder="Passage content..."
+              placeholder="Nội dung bài đọc..."
             />
 
             <div>
@@ -292,9 +331,14 @@ export function PassageEditor({ onChange }) {
   );
 }
 
-function ToolbarBtn({ label }) {
+function ToolbarBtn({ label, title, onClick }) {
   return (
-    <button className="w-8 h-8 rounded-lg hover:bg-white hover:border hover:border-[#e6e6ed] text-xs font-bold text-[#1e1b4b]">
+    <button
+      type="button"
+      title={title}
+      onClick={onClick}
+      className="w-8 h-8 rounded-lg hover:bg-white hover:border hover:border-[#e6e6ed] text-xs font-bold text-[#1e1b4b]"
+    >
       {label}
     </button>
   );

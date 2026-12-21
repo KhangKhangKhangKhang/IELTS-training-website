@@ -25,12 +25,26 @@ export function ModerationPolicy({ initial, onSave }: PolicyProps = {}) {
   const [draft, setDraft] = useState('');
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
   const addWord = () => {
     const v = draft.trim().toLowerCase();
     if (v && !words.includes(v)) setWords([...words, v]);
     setDraft('');
   };
   const handleSave = async () => {
+    setError('');
+    if (reject < 0 || reject > 100 || approve < 0 || approve > 100) {
+      setError('Ngưỡng duyệt và từ chối phải nằm trong khoảng 0 đến 100.');
+      return;
+    }
+    if (reject >= approve) {
+      setError('Ngưỡng tự từ chối phải nhỏ hơn ngưỡng tự duyệt.');
+      return;
+    }
+    if (sla < 1) {
+      setError('Thời hạn duyệt bài phải lớn hơn hoặc bằng 1 giờ.');
+      return;
+    }
     if (!onSave) {
       setSaved(true);
       setTimeout(() => setSaved(false), 1800);
@@ -63,16 +77,17 @@ export function ModerationPolicy({ initial, onSave }: PolicyProps = {}) {
 
       <div className="grid grid-cols-2 gap-3 mb-4">
         <Field label="Tự duyệt (≥)">
-          <input type="number" value={approve} onChange={e => setApprove(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border-2 border-[#e6e6ed] bg-white font-bold text-[#1e1b4b] [color-scheme:light] focus:border-[#6366f1] outline-none" />
+          <input type="number" min={0} max={100} value={approve} onChange={e => setApprove(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border-2 border-[#e6e6ed] bg-white font-bold text-[#1e1b4b] [color-scheme:light] focus:border-[#6366f1] outline-none" />
         </Field>
         <Field label="Tự từ chối (≤)">
-          <input type="number" value={reject} onChange={e => setReject(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border-2 border-[#e6e6ed] bg-white font-bold text-[#1e1b4b] [color-scheme:light] focus:border-[#6366f1] outline-none" />
+          <input type="number" min={0} max={100} value={reject} onChange={e => setReject(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border-2 border-[#e6e6ed] bg-white font-bold text-[#1e1b4b] [color-scheme:light] focus:border-[#6366f1] outline-none" />
         </Field>
       </div>
 
-      <Field label="SLA review (giờ)">
-        <input type="number" value={sla} onChange={e => setSla(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border-2 border-[#e6e6ed] bg-white font-bold text-[#1e1b4b] [color-scheme:light] focus:border-[#6366f1] outline-none" />
+      <Field label="Thời hạn duyệt bài (giờ)">
+        <input type="number" min={1} value={sla} onChange={e => setSla(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border-2 border-[#e6e6ed] bg-white font-bold text-[#1e1b4b] [color-scheme:light] focus:border-[#6366f1] outline-none" />
       </Field>
+      {error && <p className="mt-2 text-xs font-bold text-[#ef4444]">{error}</p>}
 
       <div className="mt-4">
         <div className="text-[11px] font-bold uppercase tracking-wide text-[#64748b] mb-2">

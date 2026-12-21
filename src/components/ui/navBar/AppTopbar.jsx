@@ -3,16 +3,12 @@ import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Home,
   BookOpen,
-  BarChart3,
   BookMarked,
   Menu,
   X,
   User,
   LogOut,
-  Album,
   Route,
-  FilePlus2,
-  Users2,
   ShieldCheck,
   ClipboardCheck,
   Shield,
@@ -21,10 +17,13 @@ import {
   FileStack,
   Bell,
   Search,
-  Cookie,
   Crown,
   Library,
+  ScrollText,
+  GraduationCap,
+  MessageSquareText,
 } from "lucide-react";
+import { BrandMark } from "../AppIcons";
 const ChatBotWidget = lazy(() => import("./chatBotWidget"));
 import Cookies from "js-cookie";
 import StreakWidget from "./StreakWidget";
@@ -55,19 +54,28 @@ const formatRelative = (iso) => {
 
 const ACCENTS = {
   indigo: {
-    chip: "bg-[#6366f1] text-white shadow-[0_4px_0_#4338ca]",
-    iconGrad: "from-indigo-500 to-violet-500",
-    shadow: "shadow-[0_4px_0_#4338ca]",
+    chip: "bg-[#4f46e5] text-white shadow-[0_3px_0_#3730a3]",
+    iconGrad: "from-indigo-600 to-indigo-500",
+    shadow: "shadow-[0_3px_0_#3730a3]",
+    bar: "bg-gradient-to-r from-[#eef2ff]/95 via-[#f6f7ff]/95 to-[#eef2ff]/95 border-t-[3px] border-t-[#4f46e5] border-b border-b-indigo-200/80 shadow-[0_4px_18px_rgba(79,70,229,0.08)]",
+    pillWrap: "bg-white/85 border-indigo-200/75 shadow-[inset_0_1px_2px_rgba(79,70,229,0.06)]",
+    brandText: "text-[#1e1b4b]",
   },
   emerald: {
-    chip: "bg-emerald-500 text-white shadow-[0_4px_0_#047857]",
-    iconGrad: "from-emerald-500 to-teal-500",
-    shadow: "shadow-[0_4px_0_#047857]",
+    chip: "bg-emerald-600 text-white shadow-[0_3px_0_#065f46]",
+    iconGrad: "from-emerald-600 to-teal-500",
+    shadow: "shadow-[0_3px_0_#065f46]",
+    bar: "bg-gradient-to-r from-[#ecfdf5]/95 via-[#f3fcf8]/95 to-[#ecfdf5]/95 border-t-[3px] border-t-[#059669] border-b border-b-emerald-200/80 shadow-[0_4px_18px_rgba(5,150,105,0.08)]",
+    pillWrap: "bg-white/85 border-emerald-200/75 shadow-[inset_0_1px_2px_rgba(5,150,105,0.06)]",
+    brandText: "text-emerald-950",
   },
   cyan: {
-    chip: "bg-cyan-500 text-white shadow-[0_4px_0_#0e7490]",
-    iconGrad: "from-cyan-500 to-sky-500",
-    shadow: "shadow-[0_4px_0_#0e7490]",
+    chip: "bg-sky-600 text-white shadow-[0_3px_0_#075985]",
+    iconGrad: "from-sky-600 to-indigo-500",
+    shadow: "shadow-[0_3px_0_#075985]",
+    bar: "bg-gradient-to-r from-[#f0f9ff]/95 via-[#f5faff]/95 to-[#eef6ff]/95 border-t-[3px] border-t-[#0284c7] border-b border-b-sky-200/80 shadow-[0_4px_18px_rgba(2,132,199,0.08)]",
+    pillWrap: "bg-white/85 border-sky-200/75 shadow-[inset_0_1px_2px_rgba(2,132,199,0.06)]",
+    brandText: "text-slate-900",
   },
 };
 
@@ -117,31 +125,30 @@ const Avatar = ({ name, src }) => {
 const STUDENT_LINKS = [
   { name: "Trang Chủ", href: "/homepage", icon: Home },
   { name: "Giải Đề", href: "/test", icon: BookOpen },
-  { name: "Diễn đàn", href: "/forum", icon: BarChart3 },
+  { name: "Diễn đàn", href: "/forum", icon: MessageSquareText },
   { name: "Từ Vựng", href: "/vocabulary", icon: BookMarked },
-  { name: "Ngữ pháp", href: "/grammar", icon: Album },
+  { name: "Ngữ pháp", href: "/grammar", icon: GraduationCap },
   { name: "Lộ trình", href: "/study-planner", icon: Route },
 ];
 
 const TEACHER_LINKS = [
   { name: "Trang Chủ", href: "/teacher/homepage", icon: Home },
-  { name: "Diễn đàn", href: "/teacher/forum", icon: BarChart3 },
-  { name: "Quản lý đề", href: "/teacher/testManager", icon: FilePlus2 },
-  { name: "Ngữ pháp", href: "/teacher/grammar", icon: Cookie },
+  { name: "Diễn đàn", href: "/teacher/forum", icon: MessageSquareText },
+  { name: "Ngữ pháp", href: "/teacher/grammar", icon: GraduationCap },
   { name: "Duyệt bài", href: "/teacher/moderation", icon: ShieldCheck },
-  //{ name: "Danh sách", href: "/teacher/userList", icon: Users2 },
   { name: "Chấm bài", href: "/teacher/teacher-review", icon: ClipboardCheck },
-  { name: "Vocabulary", href: "/teacher/vocabulary", icon: Library },
+  { name: "Từ vựng", href: "/teacher/vocabulary", icon: Library },
 ];
 
 const ADMIN_LINKS = [
-  { name: "Dashboard", href: "/admin/dashboard", icon: Shield },
-  { name: "Users", href: "/admin/userList", icon: Users },
-  { name: "Moderation", href: "/admin/moderation", icon: FileCheck },
-  { name: "Content", href: "/admin/testManager", icon: FileStack },
+  { name: "Tổng quan", href: "/admin/dashboard", icon: Shield },
+  { name: "Người dùng", href: "/admin/userList", icon: Users },
+  { name: "Kiểm duyệt", href: "/admin/moderation", icon: FileCheck },
+  { name: "Kho đề thi", href: "/admin/testManager", icon: FileStack },
   { name: "Chấm bài", href: "/admin/teacher-review", icon: ClipboardCheck },
   { name: "Gói đăng ký", href: "/admin/subscriptions", icon: Crown },
-  { name: "Vocabulary", href: "/admin/vocabulary", icon: Library },
+  { name: "Từ vựng", href: "/admin/vocabulary", icon: Library },
+  { name: "Nhật ký", href: "/admin/audit-log", icon: ScrollText },
 ];
 
 /* ------------------------------------------------------------------------- */
@@ -151,7 +158,7 @@ const ADMIN_LINKS = [
 const AppTopbar = ({
   role = "student", // "student" | "teacher" | "admin"
   brand = "IELTS AI Practice",
-  brandIcon = "📘",
+  brandIcon = null,
   accent = "indigo",
   navLinks,
   activeHref,
@@ -187,7 +194,7 @@ const AppTopbar = ({
       const res = await getNotificationsAPI();
       setNotifList(res.items);
       setNotifCount(res.unreadCount);
-    } catch (e) {
+    } catch {
       /* keep previous state on error */
     }
   };
@@ -286,20 +293,20 @@ const AppTopbar = ({
 
   return (
     <>
-      <nav className="sticky top-0 z-50 w-full bg-gradient-to-r from-white via-[#fafafc] to-white/95 backdrop-blur-md border-b border-slate-200/70 shadow-[0_2px_12px_rgba(15,23,42,0.04)]">
+      <nav className={`sticky top-0 z-50 w-full backdrop-blur-md transition-colors ${a.bar}`}>
         <div className="max-w-[1440px] mx-auto px-3 sm:px-5 xl:px-6">
           <div className="flex items-center justify-between h-[68px] gap-2 xl:gap-3">
             {/* Brand */}
             <button
               onClick={() => handleNav(filteredLinks[0]?.href ?? "/")}
-              className="flex items-center gap-2.5 group shrink-0"
+              className="flex items-center gap-2.5 group shrink-0 cursor-pointer"
             >
               <div
-                className={`h-10 w-10 rounded-2xl bg-gradient-to-br ${a.iconGrad} flex items-center justify-center text-white text-lg ${a.shadow} group-hover:scale-105 group-hover:-rotate-3 transition-transform duration-200`}
+                className={`h-10 w-10 rounded-2xl bg-gradient-to-br ${a.iconGrad} flex items-center justify-center text-white ${a.shadow} group-hover:scale-105 group-hover:-rotate-3 transition-transform duration-200`}
               >
-                {brandIcon}
+                {brandIcon || <BrandMark role={role} className="w-5 h-5" />}
               </div>
-              <span className="hidden sm:inline text-[15px] font-extrabold tracking-tight text-slate-800 whitespace-nowrap">
+              <span className={`hidden sm:inline text-[15px] font-black tracking-tight whitespace-nowrap ${a.brandText}`}>
                 {brand}
               </span>
             </button>
@@ -307,7 +314,7 @@ const AppTopbar = ({
             {/* Desktop nav (xl to accommodate up to 9 links) */}
             <div
               data-tour="nav-links"
-              className="hidden xl:flex items-center gap-0.5 bg-slate-100/80 rounded-2xl p-1 shadow-inner border border-slate-200/60 min-w-0"
+              className={`hidden xl:flex items-center gap-1 rounded-2xl p-1 border min-w-0 ${a.pillWrap}`}
             >
               {filteredLinks.map((link) => {
                 const Icon = link.icon;

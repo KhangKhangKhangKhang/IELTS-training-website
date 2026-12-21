@@ -1,32 +1,5 @@
 import React, { useMemo, useState } from "react";
 
-const VALIDATIONS = {
-  READING: [
-    { ok: true, text: "Passage added for the first Part" },
-    { ok: true, text: "At least 1 question group exists" },
-    { ok: false, warn: true, text: "Some groups still need answers" },
-    { ok: true, text: "Total questions = 13 / Required 13" },
-  ],
-  LISTENING: [
-    { ok: true, text: "Audio uploaded for Section 1" },
-    { ok: false, warn: true, text: "Sections 2-4 have no audio yet" },
-    { ok: true, text: "First question group is ready" },
-    { ok: false, warn: true, text: "Need 40 questions (currently 10)" },
-  ],
-  WRITING: [
-    { ok: true, text: "Task 1 has prompt and image" },
-    { ok: true, text: "Task 1 has time limit (20 min)" },
-    { ok: false, warn: true, text: "Task 2 prompt is missing" },
-    { ok: true, text: "Total time = 60 minutes" },
-  ],
-  SPEAKING: [
-    { ok: true, text: "Part 1 has 2 topics" },
-    { ok: true, text: "Each question has a speak time" },
-    { ok: false, warn: true, text: "Part 2 (cue card) has no content yet" },
-    { ok: false, warn: true, text: "Part 3 has no questions yet" },
-  ],
-};
-
 const TIPS = {
   READING:
     "Highlight a sentence in the passage then click 'Create question' to auto-link it.",
@@ -79,11 +52,11 @@ export function EditorRail({
           <div className="flex items-center justify-between mb-3">
             <div>
               <div className="text-[10px] font-bold uppercase tracking-wider opacity-90">
-                Student preview
+                Minh họa học viên
               </div>
-              <div className="text-[11px] opacity-70 font-semibold">Live mini simulation</div>
+              <div className="text-[11px] opacity-70 font-semibold">Mẫu tương tác minh họa</div>
             </div>
-            <span className="px-2 py-1 rounded-lg bg-emerald-400/20 text-emerald-100 text-[10px] font-black">Live</span>
+            <span className="px-2 py-1 rounded-lg bg-white/15 text-white/90 text-[10px] font-black">Mẫu</span>
           </div>
           <PreviewBlock skill={skill} picked={picked} setPicked={setPicked} showHint={showHint} />
           <div className="mt-3 grid grid-cols-2 gap-2">
@@ -177,16 +150,36 @@ export function EditorRail({
 }
 
 function buildValidations({ skill, sidebarState, totalQuestions, targetQuestions }) {
-  if (skill !== "READING" && skill !== "LISTENING") return VALIDATIONS[skill] || [];
+  if (skill === "WRITING") {
+    const t1Done = !!sidebarState.t1Done;
+    const t2Done = !!sidebarState.t2Done;
+    const t1HasImage = !!sidebarState.t1HasImage;
+    const totalTime = (Number(sidebarState.t1Time) || 0) + (Number(sidebarState.t2Time) || 0);
+    return [
+      { ok: t1Done, warn: !t1Done, text: t1Done ? "Task 1 đã có đề bài" : "Task 1 chưa có đề bài" },
+      { ok: t1HasImage, warn: !t1HasImage, text: t1HasImage ? "Task 1 đã có hình/biểu đồ" : "Task 1 chưa đính kèm hình/biểu đồ" },
+      { ok: t2Done, warn: !t2Done, text: t2Done ? "Task 2 đã có đề bài" : "Task 2 chưa có đề bài" },
+      { ok: totalTime > 0, warn: totalTime === 0, text: `Tổng thời gian = ${totalTime || 60} phút` },
+    ];
+  }
+  if (skill === "SPEAKING") {
+    const parts = Array.isArray(sidebarState.parts) ? sidebarState.parts : [];
+    const activeQ = Number(sidebarState.activeQuestionsCount) || 0;
+    return [
+      { ok: parts.length > 0, warn: parts.length === 0, text: `Đã tạo ${parts.length} phần Speaking` },
+      { ok: parts.length >= 3, warn: parts.length > 0 && parts.length < 3, text: parts.length >= 3 ? "Đủ 3 phần (Part 1–3)" : "Nên có đủ 3 phần (Part 1–3)" },
+      { ok: activeQ > 0, warn: activeQ === 0, text: `Phần đang chọn có ${activeQ} câu hỏi` },
+    ];
+  }
   const parts = sidebarState.parts || [];
   const groupCount = Number(sidebarState.groupCount) || 0;
   const target = Number(targetQuestions) || 40;
   const hasContent = skill === "READING" ? !!sidebarState.hasPassage : true;
   return [
-    { ok: parts.length > 0, text: `${skill === "READING" ? "Passage/part" : "Audio part"} structure exists` },
-    { ok: hasContent, warn: !hasContent, text: skill === "READING" ? "Active part has passage content" : "Listening audio attached" },
-    { ok: groupCount > 0, warn: groupCount === 0, text: `${groupCount} question group${groupCount === 1 ? "" : "s"} in active part` },
-    { ok: totalQuestions >= target, warn: totalQuestions > 0 && totalQuestions < target, text: `Total questions = ${totalQuestions} / Required ${target}` },
+    { ok: parts.length > 0, text: `${skill === "READING" ? "Cấu trúc bài đọc" : "Cấu trúc phần nghe"} đã sẵn sàng` },
+    { ok: hasContent, warn: !hasContent, text: skill === "READING" ? "Phần đang chọn đã có bài đọc" : "Audio bài nghe sẵn sàng" },
+    { ok: groupCount > 0, warn: groupCount === 0, text: `Có ${groupCount} nhóm câu hỏi trong phần đang chọn` },
+    { ok: totalQuestions >= target, warn: totalQuestions > 0 && totalQuestions < target, text: `Tổng câu hỏi = ${totalQuestions} / Mục tiêu ${target}` },
   ];
 }
 

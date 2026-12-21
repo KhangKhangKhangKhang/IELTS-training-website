@@ -82,7 +82,14 @@ function mapGroup(apiGroup, startNumber = 1) {
   };
 }
 
-const Listening = ({ idTest, initialTestResult, duration, previewMode = false }) => {
+const Listening = ({
+  idTest,
+  initialTestResult,
+  duration,
+  previewMode = false,
+  forceSubmitRef,
+  onExamFinished,
+}) => {
   const { user } = useAuth();
   const navigate = useNavigate();
 
@@ -445,6 +452,7 @@ const Listening = ({ idTest, initialTestResult, duration, previewMode = false })
       const score = res?.band_score ?? res?.data?.band_score ?? 0;
       setBandScore(score);
       setInProgress(false);
+      onExamFinished?.();
       const finishData = res?.data || res || {};
       setTestResult((prev) => ({ ...prev, ...finishData }));
       message.success({ content: "Nộp bài thành công!", key: "submitting" });
@@ -466,6 +474,16 @@ const Listening = ({ idTest, initialTestResult, duration, previewMode = false })
     }
     setIsResultModalOpen(true);
   };
+
+  useEffect(() => {
+    if (!forceSubmitRef) return undefined;
+    forceSubmitRef.current = () => {
+      handleFinish(true);
+    };
+    return () => {
+      forceSubmitRef.current = null;
+    };
+  });
 
   // Timer Countdown
   useEffect(() => {

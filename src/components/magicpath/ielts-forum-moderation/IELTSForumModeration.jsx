@@ -10,12 +10,18 @@ import {
   moderatorDeletePostAPI,
 } from "@/services/apiForum";
 
-const FILTERS = [
+const QUEUE_FILTERS = [
   { key: "all", label: "Tất cả" },
   { key: "needs_review", label: "Cần duyệt" },
   { key: "auto_approved", label: "AI duyệt" },
   { key: "auto_rejected", label: "AI từ chối" },
   { key: "changes_requested", label: "Yêu cầu sửa" },
+];
+
+const HISTORY_FILTERS = [
+  { key: "all", label: "Tất cả" },
+  { key: "approved", label: "Đã duyệt" },
+  { key: "rejected", label: "Đã từ chối" },
 ];
 
 // Statuses a moderator can still act on. Anything else (approved/rejected
@@ -138,6 +144,8 @@ export const IELTSForumModeration = () => {
     };
   };
 
+  const activeFilters = view === "history" ? HISTORY_FILTERS : QUEUE_FILTERS;
+
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return posts
@@ -147,7 +155,11 @@ export const IELTSForumModeration = () => {
           !q ||
           p.author.toLowerCase().includes(q) ||
           p.content.toLowerCase().includes(q);
-        const matchFilter = filter === "all" || p.status === filter;
+        const matchFilter =
+          filter === "all" ||
+          (filter === "needs_review"
+            ? p.status === "needs_review" || p.status === "pending"
+            : p.status === filter);
         return matchSearch && matchFilter;
       });
   }, [posts, filter, search]);
@@ -251,7 +263,7 @@ export const IELTSForumModeration = () => {
             {/* Tabs */}
             <div className="flex gap-2 shrink-0">
               <button
-                onClick={() => { setView("queue"); setSelected([]); }}
+                onClick={() => { setView("queue"); setFilter("all"); setSelected([]); }}
                 className={`px-4 py-2 rounded-2xl text-xs font-extrabold transition-all ${
                   view === "queue"
                     ? "bg-[#6366f1] text-white shadow-[0_2px_0_#4338ca]"
@@ -261,7 +273,7 @@ export const IELTSForumModeration = () => {
                 📋 Cần duyệt
               </button>
               <button
-                onClick={() => { setView("history"); setSelected([]); }}
+                onClick={() => { setView("history"); setFilter("all"); setSelected([]); }}
                 className={`px-4 py-2 rounded-2xl text-xs font-extrabold transition-all ${
                   view === "history"
                     ? "bg-[#6366f1] text-white shadow-[0_2px_0_#4338ca]"
@@ -304,7 +316,7 @@ export const IELTSForumModeration = () => {
               />
             </div>
             <div className="flex gap-2 flex-wrap">
-              {FILTERS.map((f) => (
+              {activeFilters.map((f) => (
                 <button
                   key={f.key}
                   onClick={() => setFilter(f.key)}
@@ -359,16 +371,18 @@ export const IELTSForumModeration = () => {
                       : "border-[#e6e6ed] hover:bg-[#f8f8fc]"
                   }`}
                 >
-                  <button
-                    onClick={() => toggle(p.id)}
-                    className={`mt-0.5 w-5 h-5 rounded-md border-2 flex items-center justify-center text-[11px] font-black shrink-0 transition-all ${
-                      selected.includes(p.id)
-                        ? "bg-[#6366f1] border-[#6366f1] text-white"
-                        : "bg-white border-[#cbd5e1] text-transparent"
-                    }`}
-                  >
-                    ✓
-                  </button>
+                  {view === "queue" && (
+                    <button
+                      onClick={() => toggle(p.id)}
+                      className={`mt-0.5 w-5 h-5 rounded-md border-2 flex items-center justify-center text-[11px] font-black shrink-0 transition-all ${
+                        selected.includes(p.id)
+                          ? "bg-[#6366f1] border-[#6366f1] text-white"
+                          : "bg-white border-[#cbd5e1] text-transparent"
+                      }`}
+                    >
+                      ✓
+                    </button>
+                  )}
                   <div
                     className="w-10 h-10 rounded-2xl flex items-center justify-center text-white font-black shrink-0 overflow-hidden"
                     style={{ background: p.tone }}

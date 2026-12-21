@@ -67,6 +67,26 @@ export const getAPITest = async (params) => {
   return res.data;
 };
 
+export const getAdminTestsAPI = async (params) => {
+  const res = await API.get("/test/admin/list", params ? { params } : undefined);
+  return res.data;
+};
+
+export const submitTestForApprovalAPI = async (idTest) => {
+  const res = await API.post(`/test/${idTest}/submit-approval`);
+  return res.data;
+};
+
+export const approveTestAPI = async (idTest) => {
+  const res = await API.post(`/test/${idTest}/approve`);
+  return res.data;
+};
+
+export const rejectTestAPI = async (idTest, reason) => {
+  const res = await API.post(`/test/${idTest}/reject`, { reason });
+  return res.data;
+};
+
 export const createNewTest = async (data) => {
   const res = await API.post("/test/create-test", data);
   return res.data;

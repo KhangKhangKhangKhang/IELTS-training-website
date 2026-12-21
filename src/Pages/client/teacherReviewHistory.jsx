@@ -44,11 +44,18 @@ const TeacherReviewHistory = () => {
     setLoading(true);
     try {
       const filters = {};
-      if (activeTab !== 'all') {
+      if (activeTab !== 'all' && activeTab !== 'in_progress') {
         filters.status = activeTab.toUpperCase();
       }
       const res = await getStudentTicketsAPI(user.idUser, filters);
-      setTickets(res.data || []);
+      const list = Array.isArray(res?.data) ? res.data : [];
+      setTickets(
+        activeTab === 'in_progress'
+          ? list.filter((t) =>
+              ['CLAIMED', 'IN_PROGRESS'].includes(t.status?.toUpperCase()),
+            )
+          : list,
+      );
     } catch (err) {
       console.error('Error fetching tickets:', err);
       message.error('Không thể tải danh sách yêu cầu.');
@@ -106,7 +113,7 @@ const TeacherReviewHistory = () => {
       case 'CLAIMED':
         return 'Đã nhận';
       case 'IN_PROGRESS':
-        return '�ang chấm';
+        return 'Đang chấm';
       case 'COMPLETED':
         return 'Hoàn thành';
       case 'CANCELLED':
@@ -117,15 +124,6 @@ const TeacherReviewHistory = () => {
   };
 
   const columns = [
-    {
-      title: 'ID',
-      dataIndex: 'idTicket',
-      key: 'idTicket',
-      width: 100,
-      render: (id) => (
-        <span className="font-mono text-xs">#{id?.slice(0, 8)}</span>
-      ),
-    },
     {
       title: 'Loại',
       dataIndex: 'type',
@@ -392,6 +390,7 @@ const TeacherReviewHistory = () => {
             items={[
               { key: 'all', label: 'Tất cả' },
               { key: 'pending', label: 'Đang chờ' },
+              { key: 'in_progress', label: 'Đang chấm' },
               { key: 'completed', label: 'Hoàn thành' },
               { key: 'cancelled', label: 'Đã hủy' },
             ]}

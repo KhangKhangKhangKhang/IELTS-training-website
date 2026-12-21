@@ -8,8 +8,13 @@ import {
   getAllWritingTasksAPI,
 } from "@/services/apiWriting";
 
-export function WritingEditor({ idTest, onChange }) {
-  const [task, setTask] = useState("TASK1");
+export function WritingEditor({ idTest, activeTask, onTaskChange, onChange }) {
+  const [internalTask, setInternalTask] = useState("TASK1");
+  const task = activeTask || internalTask;
+  const setTask = (next) => {
+    setInternalTask(next);
+    onTaskChange?.(next);
+  };
   const [t1, setT1] = useState({
     id: null,
     title: "",
@@ -58,6 +63,9 @@ export function WritingEditor({ idTest, onChange }) {
         onChange?.({
           t1Done: !!next1.title.trim(),
           t2Done: !!next2.title.trim(),
+          t1HasImage: !!next1.imageUrl,
+          t1Time: Number(next1.timeLimit) || 0,
+          t2Time: Number(next2.timeLimit) || 0,
         });
       } catch (e) {
         console.error(e);

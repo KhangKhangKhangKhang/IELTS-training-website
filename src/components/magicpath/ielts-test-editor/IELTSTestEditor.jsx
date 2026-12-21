@@ -49,6 +49,8 @@ export const IELTSTestEditor = ({
   const [parts, setParts] = useState([]);
   const [activePartId, setActivePartId] = useState(null);
   const [partsLoading, setPartsLoading] = useState(false);
+  const [activeWritingTask, setActiveWritingTask] = useState("TASK1");
+  const [activeSpeakingPartId, setActiveSpeakingPartId] = useState(null);
 
   const refreshParts = useCallback(async () => {
     if (!idTest) return [];
@@ -278,10 +280,17 @@ export const IELTSTestEditor = ({
     }));
   })();
 
-  const activeSidebarIdx = Math.max(
-    0,
-    sidebarParts.findIndex((p) => p.id === activePartId)
-  );
+  const activeSidebarIdx = (() => {
+    if (skill === "WRITING") return activeWritingTask === "TASK2" ? 1 : 0;
+    if (skill === "SPEAKING") {
+      const idx = sidebarParts.findIndex((p) => p.id === activeSpeakingPartId);
+      return idx >= 0 ? idx : 0;
+    }
+    return Math.max(
+      0,
+      sidebarParts.findIndex((p) => p.id === activePartId)
+    );
+  })();
 
   const handleSidebarSelect = (idx) => {
     const item = sidebarParts[idx];
@@ -289,6 +298,10 @@ export const IELTSTestEditor = ({
     if (skill === "READING" || skill === "LISTENING") {
       setActivePartId(item.id);
       setTab("questions");
+    } else if (skill === "WRITING") {
+      setActiveWritingTask(item.id === "t2" ? "TASK2" : "TASK1");
+    } else if (skill === "SPEAKING") {
+      setActiveSpeakingPartId(item.id);
     }
   };
 
@@ -316,10 +329,24 @@ export const IELTSTestEditor = ({
     }
 
     if (skill === "WRITING") {
-      return <WritingEditor idTest={idTest} onChange={setSidebarState} />;
+      return (
+        <WritingEditor
+          idTest={idTest}
+          activeTask={activeWritingTask}
+          onTaskChange={setActiveWritingTask}
+          onChange={setSidebarState}
+        />
+      );
     }
     if (skill === "SPEAKING") {
-      return <SpeakingEditor idTest={idTest} onChange={setSidebarState} />;
+      return (
+        <SpeakingEditor
+          idTest={idTest}
+          externalActivePartId={activeSpeakingPartId}
+          onActivePartChange={setActiveSpeakingPartId}
+          onChange={setSidebarState}
+        />
+      );
     }
     return null;
   };

@@ -6,6 +6,7 @@ import { getDailySessionAPI, completeDailyVocabAPI } from "@/services/apiVocab";
 import { getPracticeTopicsAPI } from "@/services/apiTopic";
 import { ArrowLeft, Check, X, RotateCcw, BookOpen, Star, Clock } from "lucide-react";
 import SaveWordModal from "@/components/Vocab/SaveWordModal";
+import VocabImage from "@/components/Vocab/VocabImage";
 import FillInPractice from "@/components/Vocab/FillInPractice";
 import MultipleChoicePractice from "@/components/Vocab/MultipleChoicePractice";
 import AppModal from "@/components/shared/AppModal";
@@ -548,7 +549,7 @@ const VocabDaily = () => {
 
       <div className="max-w-md mx-auto">
         <div
-          className="relative w-full h-80 cursor-pointer"
+          className="relative w-full h-96 cursor-pointer"
           onClick={handleFlip}
         >
           <div
@@ -558,19 +559,28 @@ const VocabDaily = () => {
             style={{ transformStyle: "preserve-3d", transform: isFlipped ? "rotateY(180deg)" : "rotateY(0deg)" }}
           >
             <div
-              className="absolute w-full h-full bg-white rounded-2xl shadow-lg p-6 flex flex-col items-center justify-center"
+              className="absolute w-full h-full bg-white rounded-2xl shadow-lg p-6 flex flex-col items-center justify-center gap-2"
               style={{ backfaceVisibility: "hidden" }}
             >
               <span className="absolute top-4 left-4 text-xs font-bold text-slate-400 uppercase">
                 {currentVocab.isNew ? "Từ mới" : "Ôn tập"}
               </span>
-              <h2 className="text-3xl font-bold text-slate-800 mb-2 text-center">
+              {currentVocab.imageUrl && (
+                <VocabImage
+                  src={currentVocab.imageUrl}
+                  word={currentVocab.word}
+                  size="lg"
+                  className="max-w-[260px] !h-36 mb-1"
+                  showPlaceholder={false}
+                />
+              )}
+              <h2 className="text-3xl font-bold text-slate-800 text-center">
                 {currentVocab.word}
               </h2>
               {currentVocab.phonetic && (
                 <p className="text-slate-500 text-lg">/{currentVocab.phonetic}/</p>
               )}
-              <p className="absolute bottom-4 text-slate-400 text-sm">Tap to flip</p>
+              <p className="absolute bottom-4 text-slate-400 text-sm">Chạm để lật thẻ</p>
 
               <button
                 onClick={(e) => {

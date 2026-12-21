@@ -131,7 +131,7 @@ function Waveform({ progress, playing, interactive, onSeek }) {
   const bars = 64;
   return (
     <div
-      className={`flex items-center gap-[2px] h-12 w-full ${interactive ? 'cursor-pointer' : 'cursor-default opacity-75'}`}
+      className={`flex items-center gap-[2px] h-14 w-full px-3 py-2 rounded-2xl bg-indigo-50/80 border border-indigo-200/80 shadow-inner ${interactive ? 'cursor-pointer' : 'cursor-default opacity-75'}`}
       onClick={(e) => {
         if (!interactive || !onSeek) return;
         const rect = e.currentTarget.getBoundingClientRect();
@@ -149,14 +149,14 @@ function Waveform({ progress, playing, interactive, onSeek }) {
         const pct = (i / bars) * 100;
         const past = pct < progress;
         const seed = Math.sin(i * 12.9898) * 43758.5453;
-        const h = 14 + Math.abs(seed - Math.floor(seed)) * 30;
+        const h = 12 + Math.abs(seed - Math.floor(seed)) * 26;
         const isLive = playing && Math.abs(pct - progress) < 1.5;
         return (
           <motion.div
             key={i}
-            animate={isLive ? { scaleY: [1, 1.6, 1] } : { scaleY: 1 }}
+            animate={isLive ? { scaleY: [1, 1.5, 1] } : { scaleY: 1 }}
             transition={isLive ? { duration: 0.4, repeat: Infinity } : {}}
-            className={`flex-1 rounded-full origin-center ${past ? 'bg-[#6366f1]' : 'bg-[#e6e6ed]'} ${isLive ? '!bg-[#fb7185]' : ''}`}
+            className={`flex-1 rounded-full origin-center transition-colors ${past ? 'bg-[#4f46e5]' : 'bg-indigo-200/90'} ${isLive ? '!bg-[#e11d48]' : ''}`}
             style={{ height: `${h}px` }}
           />
         );
@@ -170,7 +170,7 @@ const fmt = (s) => {
   return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, '0')}`;
 };
 
-export const IELTSListeningTestScreen = ({ testData, testResultId, userId, startedAt, initialAnswers, onSubmitSuccess }) => {
+export const IELTSListeningTestScreen = ({ testData, testResultId, userId, startedAt, initialAnswers, onSubmitSuccess, forceSubmitRef }) => {
   const sections = useMemo(() => {
     const parts = testData?.parts || [];
     if (parts.length === 0) return [];
@@ -416,6 +416,14 @@ export const IELTSListeningTestScreen = ({ testData, testResultId, userId, start
       setSubmitting(false);
     }
   }, [answersToLegacyPayload, onSubmitSuccess, secondsLeft, testResultId, totalSeconds, userId]);
+
+  useEffect(() => {
+    if (!forceSubmitRef) return undefined;
+    forceSubmitRef.current = () => handleSubmit();
+    return () => {
+      forceSubmitRef.current = null;
+    };
+  }, [forceSubmitRef, handleSubmit]);
 
   useEffect(() => {
     if (secondsLeft > 0 || !testResultId || autoSubmitted.current) return;

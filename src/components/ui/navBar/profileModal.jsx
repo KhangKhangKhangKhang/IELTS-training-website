@@ -15,6 +15,7 @@ import { message } from "antd";
 import Cookies from "js-cookie";
 import { userProfileAPI, updateUserAPI } from "@/services/apiUser";
 import { useAuth } from "@/context/authContext";
+import { formatLevel } from "@/utils/humanLabels";
 
 const ProfileModal = ({ isOpen, onClose, embedded = false }) => {
   const [formData, setFormData] = useState({
@@ -380,7 +381,7 @@ const ProfileModal = ({ isOpen, onClose, embedded = false }) => {
                 </label>
                 <div className="w-full px-4 py-2.5 bg-blue-50 border border-blue-100 text-blue-800 rounded-lg flex items-center font-medium select-none">
                   <Award className="h-5 w-5 mr-2 text-blue-600" />
-                  {formData.level}
+                  {formatLevel(formData.level)}
                 </div>
               </div>
             </div>

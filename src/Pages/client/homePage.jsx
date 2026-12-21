@@ -24,6 +24,7 @@ import {
 } from "@/lib/onboardingState";
 import AssessmentProgressBanner from "@/components/onboarding/AssessmentProgressBanner";
 import HomeSpotlightTour from "@/components/onboarding/HomeSpotlightTour";
+import { formatLevel, formatSkill } from "@/utils/humanLabels";
 
 // --- LessonRow (MagicPath style) ---
 function LessonRow({ icon, title, sub, status, badge, onClick }) {
@@ -230,7 +231,7 @@ function HeroSection({ idUser, fallbackName, onStartTour }) {
               onClick={() => navigate("/study-planner")}
               className="bg-white text-[#4338ca] px-5 py-2.5 rounded-2xl font-extrabold uppercase tracking-wide text-sm shadow-[0_4px_0_rgba(0,0,0,0.25)] active:translate-y-[2px] active:shadow-[0_2px_0_rgba(0,0,0,0.25)] transition-all"
             >
-              ▶ Tiếp tục lesson
+              ▶ Tiếp tục học
             </button>
             <button
               onClick={() => navigate("/study-planner")}
@@ -340,6 +341,12 @@ function SkillsSection({ idUser }) {
 
 function TodayPlanSection({ idUser }) {
   const [tasks, setTasks] = useState([]);
+  const [planMeta, setPlanMeta] = useState({
+    hasPlan: false,
+    isRestDay: false,
+    dueVocabCount: 0,
+    dueGrammarCount: 0,
+  });
   const [completionMap, setCompletionMap] = useState({});
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
@@ -356,7 +363,22 @@ function TodayPlanSection({ idUser }) {
       if (rPlan.status === "fulfilled") {
         const v = rPlan.value;
         const list = v?.dailyTasks ?? v?.data?.dailyTasks ?? [];
+        const weekly = v?.weeklyPlan ?? v?.data?.weeklyPlan ?? [];
+        const todayKey = getStudyDateKey();
+        const todayEntry = Array.isArray(weekly)
+          ? weekly.find((d) => d.date === todayKey)
+          : null;
+        const sm2 = v?.personalization?.sm2Queue;
         setTasks(Array.isArray(list) ? list : []);
+        setPlanMeta({
+          hasPlan:
+            v?.currentBand != null &&
+            v?.targetBand != null &&
+            v?.daysUntilExam != null,
+          isRestDay: Boolean(todayEntry?.isRestDay),
+          dueVocabCount: sm2?.dueVocabCount ?? 0,
+          dueGrammarCount: sm2?.dueGrammarCount ?? 0,
+        });
       }
       if (rCompletion.status === "fulfilled" && rCompletion.value?.tasks) {
         setCompletionMap(rCompletion.value.tasks);
@@ -405,18 +427,61 @@ function TodayPlanSection({ idUser }) {
       </div>
 
       {tasks.length === 0 ? (
-        <div className="text-center py-6">
-          <div className="text-4xl mb-2">📭</div>
-          <p className="text-sm text-[#64748b] mb-3">
-            Chưa có kế hoạch hôm nay.
-          </p>
-          <button
-            onClick={() => navigate("/study-planner")}
-            className="px-4 py-2 rounded-xl bg-[#eef2ff] text-[#4338ca] font-extrabold text-xs uppercase tracking-wide hover:bg-[#e0e7ff] transition-all"
-          >
-            Tạo lộ trình →
-          </button>
-        </div>
+        planMeta.hasPlan && planMeta.isRestDay ? (
+          <div className="rounded-2xl bg-[#fffbeb] border-2 border-[#fde68a] p-5 text-center space-y-3">
+            <div className="text-4xl">🌿</div>
+            <div>
+              <p className="text-sm font-extrabold text-[#92400e]">
+                Hôm nay là ngày nghỉ (Chủ Nhật)
+              </p>
+              <p className="text-xs text-[#b45309] mt-1">
+                Nghỉ ngơi giúp củng cố trí nhớ dài hạn. Nếu muốn ôn nhẹ, bạn có thể luyện nhanh từ vựng hoặc ngữ pháp đến hạn.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              {planMeta.dueVocabCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => navigate("/vocab-daily")}
+                  className="px-3.5 py-2 rounded-xl bg-white border-2 border-[#ddd6fe] text-[#6d28d9] font-extrabold text-xs hover:bg-[#f5f3ff] transition-all cursor-pointer"
+                >
+                  📚 Ôn {planMeta.dueVocabCount} từ vựng →
+                </button>
+              )}
+              {planMeta.dueGrammarCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => navigate("/grammar-practice")}
+                  className="px-3.5 py-2 rounded-xl bg-white border-2 border-[#fde68a] text-[#b45309] font-extrabold text-xs hover:bg-[#fef3c7] transition-all cursor-pointer"
+                >
+                  📝 Ôn {planMeta.dueGrammarCount} ngữ pháp →
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => navigate("/study-planner")}
+                className="px-4 py-2 rounded-xl bg-[#eef2ff] text-[#4338ca] font-extrabold text-xs uppercase tracking-wide hover:bg-[#e0e7ff] transition-all cursor-pointer"
+              >
+                Xem lịch 7 ngày →
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="text-center py-6">
+            <div className="text-4xl mb-2">📭</div>
+            <p className="text-sm text-[#64748b] mb-3">
+              {planMeta.hasPlan
+                ? "Không có nhiệm vụ nào cho hôm nay."
+                : "Chưa có kế hoạch hôm nay."}
+            </p>
+            <button
+              onClick={() => navigate("/study-planner")}
+              className="px-4 py-2 rounded-xl bg-[#eef2ff] text-[#4338ca] font-extrabold text-xs uppercase tracking-wide hover:bg-[#e0e7ff] transition-all"
+            >
+              {planMeta.hasPlan ? "Xem lộ trình →" : "Tạo lộ trình →"}
+            </button>
+          </div>
+        )
       ) : (
         <div className="space-y-2.5">
           {tasks.map((t, i) => {
@@ -684,11 +749,11 @@ function RecommendedSection({ idUser, onStartTest }) {
                     {meta.icon}
                   </div>
                   <span className="text-[10px] font-extrabold uppercase tracking-wide bg-[#f1f1f6] text-[#64748b] px-2 py-0.5 rounded-full">
-                    {t.level || "—"}
+                    {formatLevel(t.level)}
                   </span>
                 </div>
                 <div className="text-[10px] font-bold uppercase tracking-wider text-[#6366f1] mb-1">
-                  {t.testType || ""}
+                  {t.testType ? formatSkill(t.testType) : ""}
                 </div>
                 <h3 className="font-extrabold text-[#1e1b4b] mb-3">
                   {t.title || `Test ${i + 1}`}

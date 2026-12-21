@@ -33,7 +33,7 @@ function StackedButton({ children, tone = 'indigo', onClick, size = 'md', disabl
 
 const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-export const IELTSWritingTestScreen = ({ testData, testResultId, userId, startedAt, writingTasks, initialAnswers, onSubmitSuccess }) => {
+export const IELTSWritingTestScreen = ({ testData, testResultId, userId, startedAt, writingTasks, initialAnswers, onSubmitSuccess, forceSubmitRef }) => {
   // tasks: từ props hoặc testData
   const tasks = useMemo(() => {
     const raw = writingTasks || testData?.writingTasks || [];
@@ -164,6 +164,14 @@ export const IELTSWritingTestScreen = ({ testData, testResultId, userId, started
       setSubmitting(false);
     }
   }, [draftReady, onSubmitSuccess, secondsLeft, testResultId, totalSeconds, userId, writingSubmissions]);
+
+  useEffect(() => {
+    if (!forceSubmitRef) return undefined;
+    forceSubmitRef.current = () => handleSubmit();
+    return () => {
+      forceSubmitRef.current = null;
+    };
+  }, [forceSubmitRef, handleSubmit]);
 
   useEffect(() => {
     if (!draftReady || secondsLeft > 0 || autoSubmitted.current || submittingRef.current) return;

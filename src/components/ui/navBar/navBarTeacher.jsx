@@ -8,9 +8,8 @@ const NavbarTeacher = () => {
     <>
       <AppTopbar
         role="teacher"
-        brand="IELTS AI Practice"
-        brandIcon="📘"
-        accent="indigo"
+        brand="AIELTS Giảng viên"
+        accent="cyan"
         onOpenProfile={() => setIsProfileModalOpen(true)}
       />
       <ProfileModal

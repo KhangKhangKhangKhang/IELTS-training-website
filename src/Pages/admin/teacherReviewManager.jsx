@@ -67,26 +67,14 @@ const TeacherReviewManager = () => {
 
   const handleClaim = async (ticket) => {
     if (!user?.idUser) throw new Error("No user");
-    try {
-      await claimTicketAPI(user.idUser, ticket.id);
-      message.success("Đã nhận bài");
-      await fetchAll();
-    } catch (e) {
-      message.error("Nhận bài thất bại");
-      throw e;
-    }
+    await claimTicketAPI(user.idUser, ticket.id);
+    await fetchAll();
   };
 
   const handleUnclaim = async (ticket) => {
     if (!user?.idUser) throw new Error("No user");
-    try {
-      await unclaimTicketAPI(user.idUser, ticket.id);
-      message.success("Đã trả lại bài");
-      await fetchAll();
-    } catch (e) {
-      message.error("Trả bài thất bại");
-      throw e;
-    }
+    await unclaimTicketAPI(user.idUser, ticket.id);
+    await fetchAll();
   };
 
   const loadDetail = async (ticket) => {
@@ -96,14 +84,8 @@ const TeacherReviewManager = () => {
 
   const handleSubmit = async (ticket, payload) => {
     if (!user?.idUser) throw new Error("No user");
-    try {
-      await submitTeacherScoreAPI(user.idUser, ticket.id, payload);
-      message.success("Đã nộp điểm");
-      await fetchAll();
-    } catch (e) {
-      message.error("Nộp điểm thất bại");
-      throw e;
-    }
+    await submitTeacherScoreAPI(user.idUser, ticket.id, payload);
+    await fetchAll();
   };
 
   return (
@@ -133,7 +115,7 @@ const normalizeTicket = (t) => {
       t.student?.nameUser ??
       t.studentName ??
       t.userName ??
-      "Student",
+      "Học viên",
     test: t.testResult?.test?.title ?? t.testTitle ?? t.testName ?? "—",
     aiBand: aiRaw == null ? null : Number(aiRaw),
     teacherBand: teacherRaw == null ? null : Number(teacherRaw),

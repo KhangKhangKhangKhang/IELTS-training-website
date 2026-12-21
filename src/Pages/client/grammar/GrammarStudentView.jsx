@@ -26,20 +26,26 @@ const GrammarStudentView = () => {
   const [loading, setLoading] = useState(true);
   const [topicsLoading, setTopicsLoading] = useState(false);
   const [topicsPage, setTopicsPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState("all");
+
+  const filteredTopics = useMemo(() => {
+    if (statusFilter === "all") return topics;
+    return topics.filter((t) => t.status === statusFilter);
+  }, [topics, statusFilter]);
 
   const paginatedTopics = useMemo(() => {
     const start = (topicsPage - 1) * TOPICS_PAGE_SIZE;
-    return topics.slice(start, start + TOPICS_PAGE_SIZE);
-  }, [topics, topicsPage]);
+    return filteredTopics.slice(start, start + TOPICS_PAGE_SIZE);
+  }, [filteredTopics, topicsPage]);
   const topicsTotalPages = Math.max(
     1,
-    Math.ceil(topics.length / TOPICS_PAGE_SIZE)
+    Math.ceil(filteredTopics.length / TOPICS_PAGE_SIZE)
   );
 
-  // Reset page when switching category
+  // Reset page when switching category or filter
   useEffect(() => {
     setTopicsPage(1);
-  }, [activeCategoryId]);
+  }, [activeCategoryId, statusFilter]);
 
   // Load summary + categories on mount
   useEffect(() => {
@@ -128,7 +134,10 @@ const GrammarStudentView = () => {
       <IELTSGrammarPage
         summary={summary}
         categories={categoryList}
-        topics={topics}
+        topics={filteredTopics}
+        allTopics={topics}
+        statusFilter={statusFilter}
+        onStatusFilterChange={setStatusFilter}
         paginatedTopics={paginatedTopics}
         topicsPage={topicsPage}
         topicsTotalPages={topicsTotalPages}

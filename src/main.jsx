@@ -97,6 +97,7 @@ const GrammarTopic = lazy(() => import("./Pages/client/grammar/[idGrammar]"));
 const VocabDaily = lazy(() => import("./Pages/client/VocabDaily"));
 const StudyPlanner = lazy(() => import("./Pages/client/studyPlanner"));
 const AdminDashboard = lazy(() => import("./Pages/admin/adminDashboard"));
+const AdminAuditLog = lazy(() => import("./Pages/admin/adminAuditLog"));
 const AdminUserList = lazy(() => import("./Pages/admin/adminUserList"));
 const AdminSubscriptionPackages = lazy(() => import("./Pages/admin/adminSubscriptionPackages"));
 const TeacherReviewHistory = lazy(() => import("./Pages/client/teacherReviewHistory"));
@@ -191,11 +192,9 @@ const router = createBrowserRouter([
           { path: "profile", element: <LazyRoute Component={Profile} /> },
           { path: "userList", element: <Navigate to="/teacher" replace /> },
           { path: "doTest", element: <LazyRoute Component={TestDetail} /> },
-          { path: "testManager", element: <LazyRoute Component={TestManager} /> },
+          { path: "testManager", element: <Navigate to="/teacher/homepage" replace /> },
           { path: "dashboard", element: <LazyRoute Component={TeacherDashboard} /> },
-          { path: "testManager/testCreate", element: <LazyRoute Component={TestCreate} /> },
-          { path: "testManager/testEdit/:id", element: <LazyRoute Component={TestEdit} /> },
-          { path: "testManager/testDetail/:id", element: <LazyRoute Component={TestDetail} /> },
+          { path: "testManager/*", element: <Navigate to="/teacher/homepage" replace /> },
           { path: "grammar", element: <LazyRoute Component={Grammar} /> },
           { path: "grammar/:idGrammar", element: <LazyRoute Component={GrammarLessonPage} /> },
           { path: "grammar/:idGrammar/practice", element: <LazyRoute Component={GrammarTopic} /> },
@@ -218,6 +217,7 @@ const router = createBrowserRouter([
         children: [
           { index: true, element: <LazyRoute Component={AdminDashboard} /> },
           { path: "dashboard", element: <LazyRoute Component={AdminDashboard} /> },
+          { path: "audit-log", element: <LazyRoute Component={AdminAuditLog} /> },
           { path: "userList", element: <LazyRoute Component={AdminUserList} /> },
           { path: "subscriptions", element: <LazyRoute Component={AdminSubscriptionPackages} /> },
           { path: "moderation", element: <LazyRoute Component={ForumModeration} /> },

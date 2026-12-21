@@ -3,6 +3,7 @@ import { getDailyVocabAPI, completeDailyVocabAPI } from "@/services/apiVocab";
 import { useAuth } from "@/context/authContext";
 import { Check, X, ArrowRight, Lightbulb, Star } from "lucide-react";
 import SaveWordModal from "./SaveWordModal";
+import VocabImage from "./VocabImage";
 import TextToSpeech from "@/components/common/TextToSpeech";
 import {
   buildFirstLetterBlank,
@@ -233,13 +234,24 @@ const FillInPractice = ({ count = 20, vocabList: externalVocabList, onComplete }
             )}
           </div>
 
-          <div className="space-y-2">
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#64748b]">
-              Nghĩa tiếng Việt
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+            {current.imageUrl && (
+              <VocabImage
+                src={current.imageUrl}
+                word={current.word}
+                size="md"
+                className="!w-24 !h-24 shadow-xs"
+                showPlaceholder={false}
+              />
+            )}
+            <div className="space-y-2 flex-1 min-w-0">
+              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#64748b]">
+                Nghĩa tiếng Việt
+              </div>
+              <p className="text-xl font-black text-[#1e1b4b] leading-snug">
+                {current.meaning}
+              </p>
             </div>
-            <p className="text-xl font-black text-[#1e1b4b] leading-snug">
-              {current.meaning}
-            </p>
           </div>
 
           {maskedExample ? (

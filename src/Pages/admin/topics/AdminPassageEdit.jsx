@@ -55,7 +55,7 @@ function BlankFormRow({ blank, onChange }) {
                   : "text-[#64748b] hover:text-[#1e1b4b]"
               }`}
             >
-              {kind === "seed" ? "Vocab seed" : "Text"}
+              {kind === "seed" ? "Từ kho từ vựng" : "Nhập tự do"}
             </button>
           ))}
         </div>
@@ -73,14 +73,14 @@ function BlankFormRow({ blank, onChange }) {
           </label>
         ) : (
           <label>
-            <FieldLabel required>VocabSeed</FieldLabel>
+            <FieldLabel required>Từ vựng trong kho</FieldLabel>
             <select
               aria-label={`${blank.label} vocab seed`}
               value={blank.idVocabSeed ?? ""}
               onChange={(e) => onChange({ ...blank, idVocabSeed: e.target.value })}
               className={`${inputClass} appearance-none pr-10`}
             >
-              <option value="">— Chọn VocabSeed —</option>
+              <option value="">— Chọn từ vựng —</option>
               {(blank.vocabOptions ?? []).map((s) => (
                 <option key={s.idSeed} value={s.idSeed}>
                   {s.word}
@@ -471,7 +471,7 @@ export default function AdminPassageEdit() {
               )}
               {vocabSeeds.length === 0 && (
                 <p className="text-xs text-amber-700">
-                  ⚠ Chưa có VocabSeed nào trong chủ đề. Thêm từ trước nếu muốn đổi blank sang VocabSeed.
+                  ⚠ Chưa có từ vựng nào trong chủ đề này. Hãy thêm từ trước nếu muốn chọn từ kho từ vựng.
                 </p>
               )}
             </div>

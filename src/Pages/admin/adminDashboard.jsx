@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { message } from "antd";
 import { useAuth } from "@/context/authContext";
 import { IELTSAdminDashboard } from "@/components/magicpath/ielts-admin-dashboard/IELTSAdminDashboard";
@@ -22,12 +23,14 @@ import { getAuditLogsAPI } from "@/services/apiAuditLog";
  * moderation policy, commission config, audit trail.
  */
 const AdminDashboard = () => {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [overview, setOverview] = useState(null);
   const [users, setUsers] = useState([]);
   const [moderationQueue, setModerationQueue] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
+  const [auditTotal, setAuditTotal] = useState(0);
   const [commission, setCommission] = useState({ writing: 50000, speaking: 40000 });
   const [policy, setPolicy] = useState({
     autoApproveThreshold: 80,
@@ -64,7 +67,13 @@ const AdminDashboard = () => {
         }
         if (auditRes.status === "fulfilled") {
           const list = auditRes.value?.items ?? auditRes.value?.data ?? [];
-          setAuditLogs(Array.isArray(list) ? list : []);
+          const normalized = Array.isArray(list) ? list : [];
+          setAuditLogs(normalized);
+          setAuditTotal(
+            typeof auditRes.value?.total === "number"
+              ? auditRes.value.total
+              : normalized.length,
+          );
         }
         if (commissionRes.status === "fulfilled") {
           const c = commissionRes.value;
@@ -127,8 +136,10 @@ const AdminDashboard = () => {
       commission={commission}
       policy={policy}
       auditLogs={auditLogs}
+      auditTotal={auditTotal}
       onSaveCommission={handleSaveCommission}
       onSavePolicy={handleSavePolicy}
+      onViewAllAuditLogs={() => navigate("/admin/audit-log")}
       onRefresh={() => window.location.reload()}
     />
   );

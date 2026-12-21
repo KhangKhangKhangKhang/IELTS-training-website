@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
+import { Award, ChevronDown, ClipboardList, TrendingUp, Zap } from "lucide-react";
 import { Card } from "./resultUI";
+import { CriteriaIconBadge } from "@/components/ui/AppIcons";
 import { getResultBreakdownAPI } from "@/services/apiDoTest";
 
 const SKILL_LABEL = {
@@ -93,13 +95,18 @@ export function BreakdownCard({ idTestResult, enabled = true }) {
   return (
     <Card className="p-5">
       <div className="flex items-center justify-between gap-2 mb-4">
-        <div>
-          <h2 className="text-base font-black text-[#1e1b4b] flex items-center gap-2">
-            📈 {kindLabel}
-          </h2>
-          <p className="text-xs text-[#64748b] mt-0.5">
-            Tổng hợp điểm mạnh và điểm cần cải thiện ({skillLabel})
-          </p>
+        <div className="flex items-center gap-2.5">
+          <span className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center shrink-0">
+            <TrendingUp className="w-4 h-4" />
+          </span>
+          <div>
+            <h2 className="text-base font-black text-[#1e1b4b] leading-tight">
+              {kindLabel}
+            </h2>
+            <p className="text-xs text-[#64748b] mt-0.5">
+              Tổng hợp điểm mạnh và điểm cần cải thiện ({skillLabel})
+            </p>
+          </div>
         </div>
       </div>
 
@@ -109,13 +116,13 @@ export function BreakdownCard({ idTestResult, enabled = true }) {
           const value = isScoreKind ? (row.avgScore ?? 0) : (row.accuracy ?? 0);
           const max = isScoreKind ? 9 : 100;
           const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
-          const color = pct >= 70 ? "#10b981" : pct >= 50 ? "#f59e0b" : "#ef4444";
-          const pillBg = pct >= 70 ? "bg-[#d1fae5] text-[#047857]" : pct >= 50 ? "bg-[#fef3c7] text-[#b45309]" : "bg-[#fee2e2] text-[#b91c1c]";
+          const color = pct >= 70 ? "#059669" : pct >= 50 ? "#d97706" : "#e11d48";
+          const pillBg = pct >= 70 ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : pct >= 50 ? "bg-amber-50 text-amber-800 border border-amber-200" : "bg-rose-50 text-rose-700 border border-rose-200";
 
           return (
             <div
               key={row.questionType}
-              className="rounded-2xl border-2 border-[#e6e6ed] bg-[#fafafc] p-3.5 space-y-2"
+              className="rounded-2xl border border-indigo-100/90 bg-gradient-to-br from-slate-50/90 to-indigo-50/35 p-3.5 space-y-2.5"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-extrabold text-[#1e1b4b] truncate">{label}</span>
@@ -123,7 +130,7 @@ export function BreakdownCard({ idTestResult, enabled = true }) {
                   {isScoreKind ? `Band ${value.toFixed(1)}` : `${row.correct}/${row.total} (${row.accuracy}%)`}
                 </span>
               </div>
-              <div className="h-2 rounded-full bg-[#e6e6ed] overflow-hidden">
+              <div className="h-2.5 rounded-full bg-slate-200/85 ring-1 ring-inset ring-slate-300/60 overflow-hidden p-[2px]">
                 <div
                   className="h-full rounded-full transition-all duration-500"
                   style={{ width: `${pct}%`, background: color }}
@@ -137,13 +144,17 @@ export function BreakdownCard({ idTestResult, enabled = true }) {
   );
 }
 
-export function CriteriaOverviewGrid({ criteria = [], title = "📊 4 tiêu chí chấm điểm IELTS" }) {
+export function CriteriaOverviewGrid({ criteria = [], title = "4 tiêu chí chấm điểm IELTS" }) {
   if (!criteria || criteria.length === 0) return null;
+  const cleanTitle = title.replace(/^[^\p{L}\p{N}]+/u, "").trim();
   return (
     <Card className="p-5">
-      <h2 className="text-base font-black text-[#1e1b4b] mb-3.5 flex items-center gap-2">
-        {title}
-      </h2>
+      <div className="flex items-center gap-2.5 mb-3.5">
+        <span className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center shrink-0">
+          <Award className="w-4 h-4" />
+        </span>
+        <h2 className="text-base font-black text-[#1e1b4b]">{cleanTitle}</h2>
+      </div>
       <div className="grid sm:grid-cols-2 gap-3">
         {criteria.map((c) => {
           const tone = bandTone(c.score ?? 0);
@@ -151,22 +162,30 @@ export function CriteriaOverviewGrid({ criteria = [], title = "📊 4 tiêu chí
           return (
             <div
               key={c.key || c.name}
-              className={`rounded-2xl border-2 ${tone.border} bg-white p-4 space-y-2`}
+              className={`rounded-2xl border-2 ${tone.border} bg-gradient-to-br from-white to-slate-50/90 p-4 space-y-2.5`}
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-lg">{c.icon}</span>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <CriteriaIconBadge criteriaKey={c.key} />
                   <span className="font-extrabold text-sm text-[#1e1b4b] truncate">{c.name}</span>
                 </div>
                 <span className={`px-2.5 py-1 rounded-xl text-sm font-black shrink-0 ${tone.bg} ${tone.text}`}>
                   {(c.score ?? 0).toFixed(1)}
                 </span>
               </div>
-              <div className="h-2 rounded-full bg-[#f1f5f9] overflow-hidden">
-                <div
-                  className="h-full rounded-full transition-all duration-500"
-                  style={{ width: `${pct}%`, background: tone.bar }}
-                />
+              <div className="space-y-1">
+                <div className="h-3 rounded-full bg-slate-200/85 ring-1 ring-inset ring-slate-300/60 overflow-hidden p-[2px]">
+                  <div
+                    className="h-full rounded-full transition-all duration-500"
+                    style={{ width: `${pct}%`, background: tone.bar }}
+                  />
+                </div>
+                <div className="flex justify-between text-[10px] font-bold text-slate-400 tabular-nums px-0.5">
+                  <span>0</span>
+                  <span>3.0</span>
+                  <span>6.0</span>
+                  <span>9.0</span>
+                </div>
               </div>
             </div>
           );
@@ -176,15 +195,19 @@ export function CriteriaOverviewGrid({ criteria = [], title = "📊 4 tiêu chí
   );
 }
 
-export function CriteriaList({ criteria, title = "📊 Đánh giá chi tiết từng tiêu chí" }) {
+export function CriteriaList({ criteria, title = "Đánh giá chi tiết từng tiêu chí" }) {
   const [open, setOpen] = useState(0);
   const list = criteria || [];
   if (list.length === 0) return null;
+  const cleanTitle = title.replace(/^[^\p{L}\p{N}]+/u, "").trim();
   return (
     <Card className="p-5">
-      <h2 className="text-base font-black text-[#1e1b4b] mb-3.5 flex items-center gap-2">
-        {title}
-      </h2>
+      <div className="flex items-center gap-2.5 mb-3.5">
+        <span className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center shrink-0">
+          <Award className="w-4 h-4" />
+        </span>
+        <h2 className="text-base font-black text-[#1e1b4b]">{cleanTitle}</h2>
+      </div>
       <div className="space-y-2.5">
         {list.map((c, i) => {
           const tone = bandTone(c.score ?? 0);
@@ -196,18 +219,17 @@ export function CriteriaList({ criteria, title = "📊 Đánh giá chi tiết t�
               <button
                 type="button"
                 onClick={() => setOpen(open === i ? -1 : i)}
-                className="w-full flex items-center justify-between p-4 hover:bg-[#f8f8fc] transition-colors text-left"
+                className="w-full flex items-center justify-between p-4 hover:bg-[#f8f8fc] transition-colors text-left cursor-pointer"
               >
-                <span className="flex items-center gap-2 font-extrabold text-[#1e1b4b] text-sm">
-                  <span>{c.icon}</span> {c.name}
+                <span className="flex items-center gap-2.5 font-extrabold text-[#1e1b4b] text-sm">
+                  <CriteriaIconBadge criteriaKey={c.key} />
+                  <span>{c.name}</span>
                 </span>
                 <span className="flex items-center gap-2.5 shrink-0">
                   <span className={`px-2.5 py-0.5 rounded-xl font-black text-sm ${tone.bg} ${tone.text}`}>
                     {(c.score ?? 0).toFixed(1)} / 9.0
                   </span>
-                  <span className={`text-[#94a3b8] transition-transform ${open === i ? "rotate-180" : ""}`}>
-                    ▾
-                  </span>
+                  <ChevronDown className={`w-4 h-4 text-[#94a3b8] transition-transform ${open === i ? "rotate-180" : ""}`} />
                 </span>
               </button>
               {open === i && (
@@ -223,14 +245,18 @@ export function CriteriaList({ criteria, title = "📊 Đánh giá chi tiết t�
   );
 }
 
-export function Corrections({ corrections, title = "⚡ Sửa lỗi & gợi ý cải thiện" }) {
+export function Corrections({ corrections, title = "Sửa lỗi & gợi ý cải thiện" }) {
   const list = corrections || [];
   if (list.length === 0) return null;
+  const cleanTitle = title.replace(/^[^\p{L}\p{N}]+/u, "").trim();
   return (
     <Card className="p-5">
-      <h2 className="text-base font-black text-[#1e1b4b] mb-3.5 flex items-center gap-2">
-        {title}
-      </h2>
+      <div className="flex items-center gap-2.5 mb-3.5">
+        <span className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 border border-amber-100 flex items-center justify-center shrink-0">
+          <Zap className="w-4 h-4" />
+        </span>
+        <h2 className="text-base font-black text-[#1e1b4b]">{cleanTitle}</h2>
+      </div>
       <div className="space-y-3.5">
         {list.map((c, i) => (
           <div key={i} className="rounded-2xl border-2 border-[#e6e6ed] p-4 bg-[#fafafc]">
@@ -283,7 +309,8 @@ export function ObjectiveAnswerList({ rows = [] }) {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
           <h2 className="text-base font-black text-[#1e1b4b] flex items-center gap-2">
-            📋 Chi tiết câu hỏi & đáp án
+            <ClipboardList className="w-4 h-4 text-indigo-600" />
+            Chi tiết câu hỏi &amp; đáp án
           </h2>
           <p className="text-xs text-[#64748b] mt-0.5">
             Đối chiếu từng câu hỏi, câu trả lời của bạn và đáp án đúng

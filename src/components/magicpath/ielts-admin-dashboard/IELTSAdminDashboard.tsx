@@ -52,9 +52,11 @@ type Props = {
   };
   studyPlannerConfig?: unknown;
   auditLogs?: AuditLog[];
+  auditTotal?: number;
   onSaveCommission?: (writing: number, speaking: number) => void | Promise<void>;
   onSavePolicy?: (next: Props['policy']) => void | Promise<void>;
   onSaveStudyPlanner?: (next: unknown) => void | Promise<void>;
+  onViewAllAuditLogs?: () => void;
   onRefresh?: () => void;
 };
 const fmt = (n: number | undefined) => (n ?? 0).toLocaleString('vi-VN');
@@ -86,8 +88,10 @@ export const IELTSAdminDashboard = (props: Props) => {
     commission = { writing: 50000, speaking: 40000 },
     policy = { autoApproveThreshold: 80, autoRejectThreshold: 20, blockedWords: [], reviewSlaHours: 24 },
     auditLogs = [],
+    auditTotal,
     onSaveCommission,
     onSavePolicy,
+    onViewAllAuditLogs,
     onRefresh,
   } = props;
 
@@ -183,7 +187,11 @@ export const IELTSAdminDashboard = (props: Props) => {
         </section>
 
         {/* Audit */}
-        <AuditTrail logs={auditLogs} />
+        <AuditTrail
+          logs={auditLogs}
+          total={auditTotal}
+          onViewAll={onViewAllAuditLogs ?? (() => handleNav('/admin/audit-log'))}
+        />
       </div>
     </div>;
 };

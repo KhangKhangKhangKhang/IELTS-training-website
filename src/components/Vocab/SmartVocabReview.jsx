@@ -12,14 +12,18 @@ import {
   CheckCircle,
   Headphones,
   Lightbulb,
+  ListChecks,
+  PenLine,
   RotateCcw,
   Sparkles,
   Turtle,
   Volume2,
   XCircle,
+  Zap,
 } from "lucide-react";
 import { useAuth } from "../../context/authContext";
 import { submitPracticeAPI } from "../../services/apiVocab";
+import VocabImage from "./VocabImage";
 import {
   buildFirstLetterBlank,
   buildSmartReviewQueue,
@@ -32,25 +36,25 @@ import {
 const MODE_META = {
   mcq_en_vi: {
     label: "Chọn nghĩa nhanh",
-    icon: "⚡",
+    icon: <Zap className="w-3.5 h-3.5" />,
     badge: "bg-indigo-50 text-indigo-700 border-indigo-200",
     guide: "Nhìn từ tiếng Anh (có thể nghe phát âm) và chọn đúng nghĩa tiếng Việt.",
   },
   mcq_vi_en: {
     label: "Chọn từ đúng",
-    icon: "📝",
+    icon: <ListChecks className="w-3.5 h-3.5" />,
     badge: "bg-purple-50 text-purple-700 border-purple-200",
     guide: "Đọc nghĩa và ngữ cảnh bên dưới rồi chọn từ tiếng Anh chính xác.",
   },
   fill: {
     label: "Điền từ ngữ cảnh",
-    icon: "✍️",
+    icon: <PenLine className="w-3.5 h-3.5" />,
     badge: "bg-cyan-50 text-cyan-700 border-cyan-200",
     guide: "Gõ đúng từ tiếng Anh tương ứng với nghĩa và câu ví dụ bên dưới.",
   },
   dictation: {
     label: "Nghe & Chép chính tả",
-    icon: "🎧",
+    icon: <Headphones className="w-3.5 h-3.5" />,
     badge: "bg-rose-50 text-rose-700 border-rose-200",
     guide: "Nghe phát âm rồi gõ chính xác từng chữ cái (Ctrl + Space để nghe lại).",
   },
@@ -474,6 +478,18 @@ const SmartVocabReview = memo(function SmartVocabReview({
         <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
           {meta.guide}
         </p>
+
+        {vocab?.imageUrl && (
+          <div className="flex justify-center">
+            <VocabImage
+              src={vocab.imageUrl}
+              word={vocab.word}
+              size="lg"
+              className="max-w-xs !h-40 shadow-sm"
+              showPlaceholder={false}
+            />
+          </div>
+        )}
 
         {mode === "mcq_en_vi" && (
           <div className="space-y-2 pt-1">

@@ -11,11 +11,11 @@ function WritingSubmission({ detail }) {
   if (!tasks.length) {
     return (
       <section className={PANEL_CLASSES}>
-        <h3 className="font-extrabold">Student submission</h3>
+        <h3 className="font-extrabold">Bài làm của học viên</h3>
         {submissions.map((submission) => (
           <p key={submission.idWritingTask} className="mt-2 whitespace-pre-wrap">{submission.submissionText}</p>
         ))}
-        {!submissions.length && <p className="mt-2 whitespace-pre-wrap">{detail.submissionContent || "No submission available."}</p>}
+        {!submissions.length && <p className="mt-2 whitespace-pre-wrap">{detail.submissionContent || "Chưa có nội dung bài làm."}</p>}
       </section>
     );
   }
@@ -25,11 +25,11 @@ function WritingSubmission({ detail }) {
     return (
       <section key={task.idWritingTask} className={PANEL_CLASSES}>
         <h3 className="font-extrabold">{task.title || task.taskType}</h3>
-        <h4 className="mt-3 text-xs font-bold uppercase text-[#64748b]">Prompt</h4>
-        <p className="mt-1 whitespace-pre-wrap">{task.instructions || "No prompt available."}</p>
-        {task.image && <img src={task.image} alt="Writing task illustration" className="mt-2 max-h-64 max-w-full" />}
-        <h4 className="mt-3 text-xs font-bold uppercase text-[#64748b]">Student submission</h4>
-        <p className="mt-1 whitespace-pre-wrap">{text || "No submission available."}</p>
+        <h4 className="mt-3 text-xs font-bold uppercase text-[#64748b]">Đề bài</h4>
+        <p className="mt-1 whitespace-pre-wrap">{task.instructions || "Không có đề bài."}</p>
+        {task.image && <img src={task.image} alt="Hình minh họa đề Writing" className="mt-2 max-h-64 max-w-full" />}
+        <h4 className="mt-3 text-xs font-bold uppercase text-[#64748b]">Bài làm của học viên</h4>
+        <p className="mt-1 whitespace-pre-wrap">{text || "Chưa có nội dung bài làm."}</p>
       </section>
     );
   });
@@ -41,13 +41,13 @@ function SpeakingSubmission({ detail }) {
   if (!tasks.length) {
     return (
       <section className={PANEL_CLASSES}>
-        <h3 className="font-extrabold">Student recordings</h3>
+        <h3 className="font-extrabold">Bản ghi âm của học viên</h3>
         {submissions.map((item) => (
           <audio key={item.idSpeakingSubmission} src={item.audioUrl} controls className="mt-2 w-full" />
         ))}
         {!submissions.length && (detail.submissionContent
           ? <audio src={detail.submissionContent} controls className="mt-2 w-full" />
-          : <p className="mt-2">No recording available.</p>)}
+          : <p className="mt-2">Chưa có bản ghi âm.</p>)}
       </section>
     );
   }
@@ -67,11 +67,11 @@ function SpeakingSubmission({ detail }) {
             )}
           </div>
         ))}
-        <h4 className="mt-3 text-xs font-bold uppercase text-[#64748b]">Student recordings</h4>
+        <h4 className="mt-3 text-xs font-bold uppercase text-[#64748b]">Bản ghi âm của học viên</h4>
         {recordings.map((item) => (
           <audio key={item.idSpeakingSubmission} src={item.audioUrl} controls className="mt-2 w-full" />
         ))}
-        {!recordings.length && <p className="mt-1">No recording available.</p>}
+        {!recordings.length && <p className="mt-1">Chưa có bản ghi âm.</p>}
       </section>
     );
   });
@@ -101,7 +101,7 @@ export function ScoringDrawer({ ticket, detail, onClose, onSubmit }) {
     try {
       await onSubmit(payload);
     } catch {
-      setError("Score submission failed. Please try again.");
+      setError("Nộp điểm thất bại. Vui lòng thử lại.");
       setSubmitting(false);
     }
   };
@@ -112,13 +112,13 @@ export function ScoringDrawer({ ticket, detail, onClose, onSubmit }) {
       <section aria-modal="true" role="dialog" aria-labelledby="teacher-grading-title" className="relative w-full max-w-2xl h-full bg-[#f8f8fc] overflow-y-auto shadow-2xl">
         <header className="sticky top-0 bg-white border-b-2 border-[#e6e6ed] px-6 py-4 flex items-center justify-between z-10">
           <div>
-            <h2 id="teacher-grading-title" className="text-lg font-black text-[#1e1b4b]">{readOnly ? "Review grade" : "Grade test"}</h2>
+            <h2 id="teacher-grading-title" className="text-lg font-black text-[#1e1b4b]">{readOnly ? "Xem kết quả chấm" : "Chấm bài"}</h2>
             <p className="text-xs text-[#64748b] font-medium">
               {ticket.student} · {ticket.test}
               {teacherName ? ` · Giáo viên: ${teacherName}` : ""}
             </p>
           </div>
-          <button type="button" onClick={onClose} disabled={submitting} aria-label="Close grading drawer" className="w-9 h-9 rounded-xl hover:bg-[#f1f1f6] text-[#64748b] font-black">×</button>
+          <button type="button" onClick={onClose} disabled={submitting} aria-label="Đóng khung chấm bài" className="w-9 h-9 rounded-xl hover:bg-[#f1f1f6] text-[#64748b] font-black">×</button>
         </header>
 
         <form onSubmit={submit} className="p-6 space-y-4 text-sm text-[#334155]">
@@ -126,7 +126,7 @@ export function ScoringDrawer({ ticket, detail, onClose, onSubmit }) {
 
           {aiBand != null && (
             <section className="bg-[#eef2ff] rounded-2xl border-2 border-[#c7d2fe] p-4">
-              <h3 className="font-extrabold text-[#4338ca]">AI suggestion · Band {Number(aiBand).toFixed(1)}</h3>
+              <h3 className="font-extrabold text-[#4338ca]">Gợi ý từ AI · Band {Number(aiBand).toFixed(1)}</h3>
               {rubric?.map(([key, label]) => typeof detail.aiFeedback?.[key] === "string" && (
                 <p key={key} className="mt-2 whitespace-pre-wrap"><strong>{label}</strong> {detail.aiFeedback[key]}</p>
               ))}
@@ -137,7 +137,7 @@ export function ScoringDrawer({ ticket, detail, onClose, onSubmit }) {
             <section className={PANEL_CLASSES}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-extrabold text-[#1e1b4b]">
-                  Teacher band {detail.teacherBandScore ?? ticket.teacherBand ?? "—"}
+                  Điểm giáo viên: Band {detail.teacherBandScore ?? ticket.teacherBand ?? "—"}
                 </h3>
                 {teacherName && (
                   <p className="text-xs font-bold text-[#475569]">
@@ -152,9 +152,9 @@ export function ScoringDrawer({ ticket, detail, onClose, onSubmit }) {
           ) : (
             <>
               <label className={`${PANEL_CLASSES} flex items-center justify-between font-extrabold`}>
-                Band score
+                Điểm Band
                 <select className="px-3 py-2 rounded-xl border-2 border-[#e6e6ed]" value={band} onChange={(event) => setBand(event.target.value)}>
-                  <option value="">Select band</option>
+                  <option value="">Chọn điểm Band</option>
                   {BANDS.map((score) => <option key={score} value={score}>{score.toFixed(1)}</option>)}
                 </select>
               </label>
@@ -171,12 +171,12 @@ export function ScoringDrawer({ ticket, detail, onClose, onSubmit }) {
                 </label>
               ))}
 
-              <p className="text-[#64748b]">Select a band and enter at least one feedback comment.</p>
+              <p className="text-[#64748b]">Chọn điểm Band và nhập ít nhất một mục nhận xét.</p>
               {error && <p role="alert" className="text-red-700">{error}</p>}
               <div className="flex justify-end gap-2">
-                <PillButton variant="ghost" size="md" onClick={onClose} disabled={submitting}>Cancel</PillButton>
+                <PillButton variant="ghost" size="md" onClick={onClose} disabled={submitting}>Hủy</PillButton>
                 <PillButton variant="green" size="md" type="submit" disabled={!payload || submitting}>
-                  {submitting ? "Submitting…" : "Submit score"}
+                  {submitting ? "Đang nộp…" : "Nộp điểm"}
                 </PillButton>
               </div>
             </>

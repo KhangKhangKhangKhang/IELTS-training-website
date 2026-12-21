@@ -474,7 +474,7 @@ export const IELTSTestDiscoveryScreen = ({
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-bold text-[#64748b]">Khó:</span>
+              <span className="text-xs font-bold text-[#64748b]">Độ khó:</span>
               {(['all', 'easy', 'medium', 'hard', 'veryHard'] as Diff[]).map((d) => (
                 <button
                   type="button"

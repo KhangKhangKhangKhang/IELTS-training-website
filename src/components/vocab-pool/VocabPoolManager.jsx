@@ -15,19 +15,11 @@ import {
   toggleVerifyVocabSeedAPI,
   bulkImportVocabPoolAPI,
   downloadVocabTemplateAPI,
+  uploadVocabImageAPI,
 } from "@/services/apiVocabPool";
+import VocabImage from "@/components/Vocab/VocabImage";
 import StackedButton from "@/components/ui/StackedButton";
-
-const VOCAB_TYPE_OPTIONS = [
-  "NOUN",
-  "VERB",
-  "ADJECTIVE",
-  "ADVERB",
-  "PHRASE",
-  "IDIOM",
-  "PREPOSITION",
-  "CONJUNCTION",
-].map((n) => ({ label: n, value: n }));
+import { VOCAB_TYPE_OPTIONS, formatVocabType } from "@/utils/humanLabels";
 
 const TYPE_STYLE_MAP = {
   NOUN: "bg-indigo-50 text-indigo-700 border-indigo-200",
@@ -55,7 +47,10 @@ const VocabPoolManager = ({ embedded = false }) => {
   const [tierFilter, setTierFilter] = useState(undefined);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [imageUploading, setImageUploading] = useState(false);
   const [form] = Form.useForm();
+  const watchedImageUrl = Form.useWatch("imageUrl", form);
+  const watchedWord = Form.useWatch("word", form);
 
   // Bulk Import state
   const [importModalOpen, setImportModalOpen] = useState(false);
@@ -101,16 +96,21 @@ const VocabPoolManager = ({ embedded = false }) => {
     }
   };
 
-  const load = async () => {
+  const load = async (overrides = {}) => {
+    const targetPage = overrides.page ?? page;
+    const targetSearch = overrides.search !== undefined ? overrides.search : search;
+    const targetTier = overrides.tier !== undefined ? overrides.tier : tierFilter;
     setLoading(true);
     try {
       const res = await listVocabSeedsAPI({
-        page, search: search || undefined, tier: tierFilter,
+        page: targetPage,
+        search: targetSearch.trim() || undefined,
+        tier: targetTier,
       });
       setSeeds(res.data ?? []);
       setTotal(res.total ?? 0);
     } catch (e) {
-      message.error(e?.response?.data?.message ?? "Lỗi tải pool");
+      message.error(e?.response?.data?.message ?? "Lỗi tải kho từ vựng");
     } finally {
       setLoading(false);
     }
@@ -162,14 +162,37 @@ const VocabPoolManager = ({ embedded = false }) => {
   const handleToggleVerify = async (idSeed) => {
     try {
       await toggleVerifyVocabSeedAPI(idSeed);
-      message.success("Đã toggle verified");
+      message.success("Đã cập nhật trạng thái xác minh");
       load();
     } catch (e) {
       message.error(e?.response?.data?.message ?? "Lỗi");
     }
   };
 
+  const handleUploadImage = async (file) => {
+    setImageUploading(true);
+    try {
+      const res = await uploadVocabImageAPI(file);
+      const url = res?.imageUrl || res?.data?.imageUrl;
+      if (url) {
+        form.setFieldValue("imageUrl", url);
+        message.success("Đã tải ảnh minh họa thành công");
+      }
+    } catch (e) {
+      message.error(e?.response?.data?.message ?? "Không thể tải ảnh lên");
+    } finally {
+      setImageUploading(false);
+    }
+    return false;
+  };
+
   const columns = [
+    {
+      title: "Ảnh",
+      dataIndex: "imageUrl",
+      width: 68,
+      render: (url, row) => <VocabImage src={url} word={row.word} size="sm" />,
+    },
     {
       title: "Từ vựng (Word)",
       dataIndex: "word",
@@ -190,7 +213,7 @@ const VocabPoolManager = ({ embedded = false }) => {
     {
       title: "Loại từ",
       dataIndex: "VocabType",
-      width: 110,
+      width: 120,
       render: (v) => {
         const cls =
           TYPE_STYLE_MAP[v] || "bg-slate-100 text-slate-700 border-slate-200";
@@ -198,7 +221,7 @@ const VocabPoolManager = ({ embedded = false }) => {
           <span
             className={`inline-block px-2.5 py-0.5 rounded-lg border text-xs font-extrabold ${cls}`}
           >
-            {v}
+            {formatVocabType(v)}
           </span>
         );
       },
@@ -271,10 +294,18 @@ const VocabPoolManager = ({ embedded = false }) => {
           <Input.Search
             placeholder="Tìm từ vựng..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onSearch={() => {
+            onChange={(e) => {
+              const val = e.target.value;
+              setSearch(val);
+              if (val === "") {
+                setPage(1);
+                load({ page: 1, search: "" });
+              }
+            }}
+            onSearch={(val) => {
+              setSearch(val);
               setPage(1);
-              load();
+              load({ page: 1, search: val });
             }}
             style={{ width: 220 }}
             allowClear
@@ -393,7 +424,7 @@ const VocabPoolManager = ({ embedded = false }) => {
               <Input placeholder="e.g. abandon" className="rounded-xl" />
             </Form.Item>
             <Form.Item
-              label="Loại từ (VocabType)"
+              label="Loại từ"
               name="VocabType"
               rules={[{ required: true, message: "Vui lòng chọn loại từ" }]}
             >
@@ -435,6 +466,33 @@ const VocabPoolManager = ({ embedded = false }) => {
               placeholder="e.g. He abandoned his car after the accident."
               className="rounded-xl"
             />
+          </Form.Item>
+
+          <Form.Item label="Ảnh minh họa (Image URL hoặc tải ảnh lên)">
+            <div className="flex items-start gap-3">
+              <VocabImage src={watchedImageUrl} word={watchedWord} size="md" />
+              <div className="flex-1 space-y-2">
+                <Form.Item name="imageUrl" noStyle>
+                  <Input
+                    placeholder="https://... (tự điền khi tải ảnh hoặc dán URL)"
+                    className="rounded-xl"
+                    allowClear
+                  />
+                </Form.Item>
+                <Upload
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  showUploadList={false}
+                  beforeUpload={handleUploadImage}
+                >
+                  <Button
+                    loading={imageUploading}
+                    className="rounded-xl text-xs font-bold"
+                  >
+                    Tải ảnh từ máy (Cloudinary)
+                  </Button>
+                </Upload>
+              </div>
+            </div>
           </Form.Item>
         </Form>
       </Modal>

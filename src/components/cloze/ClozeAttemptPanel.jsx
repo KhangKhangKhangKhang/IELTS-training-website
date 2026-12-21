@@ -48,6 +48,7 @@ const ClozeAttemptPanel = ({ passage, bank = [], onExit }) => {
           idClozeAttempt: payload.idClozeAttempt,
           blanks: payload.blanks,
           wordBank: payload.wordBank,
+          wordBankItems: payload.wordBankItems,
         });
         setAnswers({});
         setResult(null);
@@ -75,6 +76,16 @@ const ClozeAttemptPanel = ({ passage, bank = [], onExit }) => {
     if (passage?.wordBank && passage.wordBank.length > 0) return passage.wordBank;
     return bank ?? [];
   }, [attempt?.wordBank, passage?.wordBank, bank]);
+
+  const effectiveBankItems = useMemo(() => {
+    if (Array.isArray(attempt?.wordBankItems) && attempt.wordBankItems.length > 0) {
+      return attempt.wordBankItems;
+    }
+    if (Array.isArray(passage?.wordBankItems) && passage.wordBankItems.length > 0) {
+      return passage.wordBankItems;
+    }
+    return effectiveBank.map((w) => ({ word: w, imageUrl: null }));
+  }, [attempt?.wordBankItems, passage?.wordBankItems, effectiveBank]);
 
   const handleChange = (id, value) => {
     if (result) return;
@@ -139,6 +150,7 @@ const ClozeAttemptPanel = ({ passage, bank = [], onExit }) => {
           idClozeAttempt: payload.idClozeAttempt,
           blanks: payload.blanks,
           wordBank: payload.wordBank,
+          wordBankItems: payload.wordBankItems,
         });
       } catch {
         message.error("Không thể tạo attempt mới");
@@ -245,6 +257,7 @@ const ClozeAttemptPanel = ({ passage, bank = [], onExit }) => {
           results={result?.results}
           disabled={!!result}
           bank={effectiveBank}
+          bankItems={effectiveBankItems}
           usedWords={usedWords}
           onChange={handleChange}
           onClearBlank={handleClearBlank}

@@ -54,7 +54,7 @@ const AdminTopicList = () => {
       const orphans = res?.orphanClozePassages ?? 0;
       message.success(
         `Đã xoá "${name}"` +
-          (orphans > 0 ? ` (${orphans} cloze passage bị mất topic)` : ""),
+          (orphans > 0 ? ` (${orphans} bài điền từ sẽ không còn gắn chủ đề)` : ""),
       );
       await load();
     } catch {
@@ -156,7 +156,7 @@ const Section = ({ title, topics, onEdit, onDelete }) => (
               title={`Xoá "${t.nameTopic}"?`}
               description={
                 t.clozePassageCount > 0
-                  ? `${t.clozePassageCount} cloze passage sẽ mất topic reference`
+                  ? `${t.clozePassageCount} bài điền từ sẽ mất liên kết chủ đề`
                   : "Hành động này không thể hoàn tác"
               }
               onConfirm={() => onDelete(t.idTopic, t.nameTopic)}

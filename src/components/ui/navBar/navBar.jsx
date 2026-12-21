@@ -9,7 +9,6 @@ const Navbar = () => {
       <AppTopbar
         role="student"
         brand="AIELTS"
-        brandIcon="📘"
         accent="indigo"
         showXp
         showStreak
