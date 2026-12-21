@@ -1,4 +1,5 @@
 import ClozeBlankInput from "./ClozeBlankInput";
+import VocabImage from "@/components/Vocab/VocabImage";
 
 /**
  * Renders a cloze passage split on `{{N}}` placeholders.
@@ -22,11 +23,16 @@ const ClozePassageView = ({
   results,
   disabled,
   bank = [],
+  bankItems = [],
   usedWords = new Set(),
   onChange,
   onClearBlank,
   onPickWord,
 }) => {
+  const normalizedBankItems =
+    Array.isArray(bankItems) && bankItems.length > 0
+      ? bankItems
+      : bank.map((w) => ({ word: w, imageUrl: null }));
   const parts = (passageText ?? "").split(/(\{\{\s*\d+\s*\}\})/g);
   const resultByBlank = results
     ? Object.fromEntries(results.map((r) => [r.idClozeBlank, r]))
@@ -70,11 +76,12 @@ const ClozePassageView = ({
               {usedWords.size}/{bank.length} đã dùng · chạm để điền vào ô trống
             </span>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {bank.map((word) => {
+          <div className="flex flex-wrap gap-2.5">
+            {normalizedBankItems.map((item) => {
+              const word = item.word;
               const used = usedWords.has(word);
               const base =
-                "rounded-full px-4 py-2 text-sm font-extrabold border-2 transition select-none";
+                "inline-flex items-center gap-2 rounded-2xl px-3 py-1.5 text-sm font-extrabold border-2 transition select-none";
               const cls = used
                 ? `${base} bg-[#eef2ff] border-[#6366f1] text-[#4338ca] opacity-60 line-through cursor-default pointer-events-none`
                 : `${base} bg-white border-[#e6e6ed] text-slate-700 hover:border-[#6366f1] hover:bg-[#fafafc] active:translate-y-[1px]`;
@@ -87,7 +94,15 @@ const ClozePassageView = ({
                   aria-label={`Word ${word}`}
                   aria-pressed={used}
                 >
-                  {word}
+                  {item.imageUrl && (
+                    <VocabImage
+                      src={item.imageUrl}
+                      word={word}
+                      size="xs"
+                      showPlaceholder={false}
+                    />
+                  )}
+                  <span>{word}</span>
                 </button>
               );
             })}

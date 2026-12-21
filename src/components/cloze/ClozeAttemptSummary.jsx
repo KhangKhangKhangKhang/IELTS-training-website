@@ -1,4 +1,5 @@
 import { CheckCircleTwoTone, CloseCircleTwoTone } from "@ant-design/icons";
+import VocabImage from "@/components/Vocab/VocabImage";
 
 /**
  * MagicPath-styled result panel shown after submitClozeAttemptAPI returns.
@@ -67,24 +68,36 @@ const ClozeAttemptSummary = ({
               ) : (
                 <CloseCircleTwoTone twoToneColor="#ff4d4f" />
               )}
-              <div className="flex-1 text-sm">
-                <span className="text-[#64748b]">Ô {idx + 1}: </span>
-                <span
-                  className={
-                    r.isCorrect
-                      ? "font-extrabold text-emerald-700"
-                      : "font-extrabold text-red-700 line-through"
-                  }
-                >
-                  {r.userAnswer ?? "(bỏ trống)"}
-                </span>
-                {!r.isCorrect && r.correctAnswer && (
-                  <span className="ml-2 text-[#64748b]">
-                    → đáp án:{" "}
-                    <span className="font-extrabold text-[#1e1b4b]">
-                      {r.correctAnswer}
-                    </span>
+              <VocabImage
+                src={r.imageUrl}
+                word={r.correctAnswer || r.userAnswer}
+                size="sm"
+              />
+              <div className="flex-1 min-w-0 text-sm">
+                <div>
+                  <span className="text-[#64748b]">Ô {idx + 1}: </span>
+                  <span
+                    className={
+                      r.isCorrect
+                        ? "font-extrabold text-emerald-700"
+                        : "font-extrabold text-red-700 line-through"
+                    }
+                  >
+                    {r.userAnswer || "(bỏ trống)"}
                   </span>
+                  {!r.isCorrect && r.correctAnswer && (
+                    <span className="ml-2 text-[#64748b]">
+                      → đáp án:{" "}
+                      <span className="font-extrabold text-[#1e1b4b]">
+                        {r.correctAnswer}
+                      </span>
+                    </span>
+                  )}
+                </div>
+                {r.meaning && (
+                  <p className="text-xs text-[#64748b] mt-0.5 truncate">
+                    {r.meaning}
+                  </p>
                 )}
               </div>
             </li>

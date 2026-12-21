@@ -40,3 +40,12 @@ export const downloadVocabTemplateAPI = async () => {
   });
   return res.data;
 };
+
+export const uploadVocabImageAPI = async (file) => {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await API.post("/vocab-pool/upload-image", form, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return res.data;
+};

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { postVocabStreakAPI, userProfileAPI } from "@/services/apiUser";
 import { submitReviewAPI } from "@/services/apiVocab";
+import VocabImage from "./VocabImage";
 import { message } from "antd";
 import LevelUpModal from "@/components/ui/LevelUpModal";
 
@@ -366,10 +367,19 @@ const FlashcardModal = ({ isOpen, onClose, vocabularies, user, submitReview = fa
             style={{ transformStyle: "preserve-3d" }}
           >
             {/* --- FRONT SIDE --- */}
-            <div className="absolute inset-0 backface-hidden bg-white rounded-3xl shadow-2xl flex flex-col items-center justify-center p-8 border-b-[6px] border-slate-200">
+            <div className="absolute inset-0 backface-hidden bg-white rounded-3xl shadow-2xl flex flex-col items-center justify-center gap-3 p-8 border-b-[6px] border-slate-200">
               <span className="absolute top-6 left-6 text-xs font-bold text-slate-400 uppercase tracking-widest border border-slate-200 px-2 py-1 rounded">
                 Question
               </span>
+              {currentCard?.imageUrl && (
+                <VocabImage
+                  src={currentCard.imageUrl}
+                  word={currentCard.word}
+                  size="lg"
+                  className="max-w-xs !h-40 shadow-sm"
+                  showPlaceholder={false}
+                />
+              )}
               <h3 className="text-4xl md:text-5xl font-bold text-slate-800 text-center leading-tight">
                 {frontText}
               </h3>

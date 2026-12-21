@@ -33,11 +33,13 @@ import {
   getAllVocabByUserAPI,
 } from "../../services/apiVocab";
 import { useAuth } from "@/context/authContext";
+import { formatLevel, formatVocabType } from "@/utils/humanLabels";
 import FlashcardModal from "@/components/Vocab/FlashcardModal";
 import FillInPractice from "@/components/Vocab/FillInPractice";
 import MultipleChoicePractice from "@/components/Vocab/MultipleChoicePractice";
 import DictationPractice from "@/components/Vocab/DictationPractice";
 import SmartVocabReview from "@/components/Vocab/SmartVocabReview";
+import VocabImage from "@/components/Vocab/VocabImage";
 import { AppModal } from "@/components/shared/AppModal";
 
 const REVIEW_MODE_OPTIONS = [
@@ -304,7 +306,7 @@ const VocabFormModal = ({
 
           <div>
             <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-              Level
+              Độ khó
             </label>
             <div className="grid grid-cols-3 gap-2">
               {["Low", "Mid", "High"].map((l) => (
@@ -322,7 +324,7 @@ const VocabFormModal = ({
                       : "bg-white dark:bg-slate-700 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600"
                   }`}
                 >
-                  {l}
+                  {formatLevel(l)}
                 </button>
               ))}
             </div>
@@ -330,7 +332,7 @@ const VocabFormModal = ({
 
           <div>
             <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-              Phonetic
+              Phiên âm
             </label>
             <input
               type="text"
@@ -365,6 +367,24 @@ const VocabFormModal = ({
               placeholder="Câu ví dụ minh họa..."
               className="w-full p-3 rounded-2xl border-2 border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-[#6366f1] transition-all resize-none"
             />
+          </div>
+
+          <div>
+            <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+              Ảnh minh họa (tùy chọn · URL)
+            </label>
+            <div className="flex items-center gap-3">
+              {value.imageUrl && (
+                <VocabImage src={value.imageUrl} word={value.word} size="sm" showPlaceholder={false} />
+              )}
+              <input
+                type="url"
+                value={value.imageUrl || ""}
+                onChange={(e) => update({ imageUrl: e.target.value })}
+                placeholder="https://... (không bắt buộc)"
+                className="flex-1 p-3 rounded-2xl border-2 border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white focus:outline-none focus:border-[#6366f1] transition-all text-sm"
+              />
+            </div>
           </div>
         </div>
 
@@ -429,7 +449,7 @@ const Vocabulary = () => {
   const [showEditVocabulary, setShowEditVocabulary] = useState(false);
   const [vocabToEdit, setVocabToEdit] = useState(null);
   const [newVocabulary, setNewVocabulary] = useState({
-    word: "", VocabType: "", phonetic: "", meaning: "", example: "", level: "Low",
+    word: "", VocabType: "", phonetic: "", meaning: "", example: "", imageUrl: "", level: "Low",
   });
   const [error, setError] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
@@ -695,12 +715,13 @@ const Vocabulary = () => {
         idUser: user.idUser, idTopic: selectedTopic.idTopic,
         word: newVocabulary.word, phonetic: newVocabulary.phonetic,
         meaning: newVocabulary.meaning, example: newVocabulary.example,
+        imageUrl: newVocabulary.imageUrl?.trim() || undefined,
         VocabType: newVocabulary.VocabType, level: newVocabulary.level,
       });
       setVocabularies((prev) => [...prev, res.data]);
       setShowAddVocabulary(false);
       setSearchTerm("");
-      setNewVocabulary({ word: "", VocabType: "", phonetic: "", meaning: "", example: "", level: "Low" });
+      setNewVocabulary({ word: "", VocabType: "", phonetic: "", meaning: "", example: "", imageUrl: "", level: "Low" });
       setSuggestion(null);
       setValidationErrors({ ...validationErrors, vocabulary: "" });
     } catch (error) {
@@ -736,6 +757,7 @@ const Vocabulary = () => {
         idUser: user.idUser, idTopic: selectedTopic.idTopic,
         word: vocabToEdit.word, phonetic: vocabToEdit.phonetic,
         meaning: vocabToEdit.meaning, example: vocabToEdit.example,
+        imageUrl: vocabToEdit.imageUrl?.trim() || "",
         VocabType: vocabToEdit.VocabType, level: vocabToEdit.level,
       });
       setVocabularies((prev) => prev.map((v) => (v.idVocab === vocabToEdit.idVocab ? { ...v, ...vocabToEdit } : v)));
@@ -800,10 +822,13 @@ const Vocabulary = () => {
     });
   };
 
+  const [dailyReviewedCount, setDailyReviewedCount] = useState(0);
+
   const handleReviewAnswer = async (idVocab, quality) => {
     if (!user?.idUser) return;
     try {
       await submitReviewAPI(idVocab, user.idUser, quality);
+      setDailyReviewedCount((c) => c + 1);
       // Refetch daily session để lấy từ tiếp theo
       const res = await getDailySessionAPI(user.idUser, 15);
       setDailySession(res.data || res);
@@ -824,6 +849,14 @@ const Vocabulary = () => {
     }),
     [savedVocabularies, savedSearch]
   );
+
+  const savedCountByTopic = useMemo(() => {
+    const counts = {};
+    savedVocabularies.forEach((v) => {
+      if (v.idTopic) counts[v.idTopic] = (counts[v.idTopic] || 0) + 1;
+    });
+    return counts;
+  }, [savedVocabularies]);
 
   // === Compute derived stats ===
   const totalLearned = (vocabStats?.tier1Progress?.mastered || 0) + (vocabStats?.tier2Progress?.mastered || 0);
@@ -955,7 +988,7 @@ const Vocabulary = () => {
                 <div className="flex items-center gap-2 text-slate-500">
                   <span>Tiến độ:</span>
                   <span className="font-extrabold text-slate-800 dark:text-white">
-                    0 / {dueCount + newCount}
+                    {dailyReviewedCount} / {dailyReviewedCount + dueCount + newCount}
                   </span>
                 </div>
                 <button
@@ -989,7 +1022,7 @@ const Vocabulary = () => {
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
                   <input
                     type="text"
-                    placeholder="Sắp xếp / tìm..."
+                    placeholder="Tìm theo từ hoặc nghĩa..."
                     value={savedSearch}
                     onChange={(e) => setSavedSearch(e.target.value)}
                     className="w-full sm:w-56 pl-9 pr-4 py-2.5 rounded-2xl border-2 border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-[#6366f1] transition-all"
@@ -1040,7 +1073,7 @@ const Vocabulary = () => {
                                 <span className="text-base font-black text-slate-800 dark:text-white" style={{ fontFamily: "Nunito, sans-serif" }}>{vocab.word}</span>
                                 {vocab.phonetic && <span className="text-xs font-mono text-slate-500">{vocab.phonetic}</span>}
                                 {vocab.VocabType && (
-                                  <span className="px-2 py-0.5 rounded-md bg-[#eef2ff] text-[#4338ca] text-[10px] font-extrabold uppercase tracking-wide">{vocab.VocabType}</span>
+                                  <span className="px-2 py-0.5 rounded-md bg-[#eef2ff] text-[#4338ca] text-[10px] font-extrabold uppercase tracking-wide">{formatVocabType(vocab.VocabType)}</span>
                                 )}
                                 <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide ${meta.tone}`}>{meta.label}</span>
                                 {vocab.topicName && (
@@ -1102,6 +1135,12 @@ const Vocabulary = () => {
                     <TopicCard
                       key={topic.idTopic}
                       topic={topic}
+                      count={
+                        topic._count?.vocabularies ??
+                        topic.vocabCount ??
+                        savedCountByTopic[topic.idTopic] ??
+                        0
+                      }
                       color={TOPIC_COLOR_POOL[i % TOPIC_COLOR_POOL.length]}
                       icon={TOPIC_ICON_POOL[i % TOPIC_ICON_POOL.length]}
                       onClick={() => handleSelectTopic(topic.idTopic)}
@@ -1489,6 +1528,9 @@ const TopicCard = ({ topic, color, icon, count = 0, onClick, onEdit, onDelete })
 const VocabRow = ({ vocab, onEdit, onDelete }) => (
   <div className="group p-3 sm:p-4 rounded-2xl border-2 border-slate-200 dark:border-slate-700 hover:border-[#6366f1]/40 hover:bg-[#fafafc] dark:hover:bg-slate-700/30 transition-all">
     <div className="flex items-start gap-3">
+      {vocab.imageUrl && (
+        <VocabImage src={vocab.imageUrl} word={vocab.word} size="sm" showPlaceholder={false} />
+      )}
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap mb-1">
           <span className="text-base font-black text-slate-800 dark:text-white" style={{ fontFamily: "Nunito, sans-serif" }}>{vocab.word}</span>
@@ -1550,6 +1592,9 @@ const SavedVocabRowItem = ({ index, style, data }) => {
     <div style={style}>
       <div className="group p-3 sm:p-4 rounded-2xl border-2 border-slate-200 dark:border-slate-700 hover:border-[#6366f1]/40 hover:bg-[#fafafc] dark:hover:bg-slate-700/30 transition-all">
         <div className="flex items-start gap-3">
+          {vocab.imageUrl && (
+            <VocabImage src={vocab.imageUrl} word={vocab.word} size="sm" showPlaceholder={false} />
+          )}
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap mb-1">
               <span className="text-base font-black text-slate-800 dark:text-white" style={{ fontFamily: "Nunito, sans-serif" }}>{vocab.word}</span>
