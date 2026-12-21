@@ -55,7 +55,7 @@ function LiveWave({ recording }) {
 
 const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-export const IELTSSpeakingTestScreen = ({ testData, testResultId, userId, onSubmitSuccess }) => {
+export const IELTSSpeakingTestScreen = ({ testData, testResultId, userId, onSubmitSuccess, forceSubmitRef }) => {
   const tasks = useMemo(() => testData?.speakingTasks || testData?.parts || [], [testData]);
   const parts = useMemo(() => ['PART1', 'PART2', 'PART3'].map((part, index) =>
     tasks.find((task) => (task.part || task.partType) === part) ??
@@ -220,6 +220,16 @@ export const IELTSSpeakingTestScreen = ({ testData, testResultId, userId, onSubm
       return false;
     }
   };
+
+  useEffect(() => {
+    if (!forceSubmitRef) return undefined;
+    forceSubmitRef.current = () => {
+      handleSubmit();
+    };
+    return () => {
+      forceSubmitRef.current = null;
+    };
+  });
 
   if (!testData) {
     return <div className="min-h-screen flex items-center justify-center text-[#64748b]">Không có dữ liệu.</div>;

@@ -154,7 +154,7 @@ function LabelingQuestion({ question, options, imageUrl, value, onChange }) {
 
 const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-export const IELTSReadingTestScreen = ({ testData, testResultId, userId, startedAt, initialAnswers, onSubmitSuccess }) => {
+export const IELTSReadingTestScreen = ({ testData, testResultId, userId, startedAt, initialAnswers, onSubmitSuccess, forceSubmitRef }) => {
   // Normalize passages + questions
   const passages = useMemo(() => {
     const parts = testData?.parts || [];
@@ -335,6 +335,14 @@ export const IELTSReadingTestScreen = ({ testData, testResultId, userId, started
       setSubmitting(false);
     }
   }, [answersToLegacyPayload, onSubmitSuccess, secondsLeft, testResultId, totalSeconds, userId]);
+
+  useEffect(() => {
+    if (!forceSubmitRef) return undefined;
+    forceSubmitRef.current = () => handleSubmit();
+    return () => {
+      forceSubmitRef.current = null;
+    };
+  }, [forceSubmitRef, handleSubmit]);
 
   useEffect(() => {
     if (secondsLeft > 0 || !testResultId || autoSubmitted.current) return;

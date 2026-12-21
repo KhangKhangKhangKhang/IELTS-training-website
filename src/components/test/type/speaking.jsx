@@ -29,7 +29,12 @@ import TextToSpeech from "@/components/common/TextToSpeech";
 // (Đã xóa SpeakingResultDetail cũ vì không dùng nữa)
 
 // --- MAIN COMPONENT ---
-const Speaking = ({ idTest, initialTestResult }) => {
+const Speaking = ({
+  idTest,
+  initialTestResult,
+  forceSubmitRef,
+  onExamFinished,
+}) => {
   const { user } = useAuth();
   const navigate = useNavigate();
 
@@ -285,7 +290,9 @@ const Speaking = ({ idTest, initialTestResult }) => {
         // Ta set ID để hiện modal SimpleResultModal
         setSubmittedTestId(res.data.idTestResult);
         setShowResultModal(true);
+        onExamFinished?.();
       } else {
+        onExamFinished?.();
         message.success("Đã hoàn thành bài thi (Không có dữ liệu chi tiết).");
         navigate("/");
       }
@@ -302,6 +309,19 @@ const Speaking = ({ idTest, initialTestResult }) => {
     setExistingTicket(null);
     navigate("/");
   };
+
+  useEffect(() => {
+    if (!forceSubmitRef) return undefined;
+    forceSubmitRef.current = () => {
+      stopRecording();
+      setTimerActive(false);
+      setStep("FINISHED_TEST");
+      handleSubmitTest();
+    };
+    return () => {
+      forceSubmitRef.current = null;
+    };
+  });
 
   // Check for existing teacher review ticket when modal opens
   useEffect(() => {

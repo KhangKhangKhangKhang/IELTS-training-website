@@ -194,7 +194,13 @@ const SubmissionResultDetail = ({ data }) => {
 };
 
 // --- Main Component ---
-const Writing = ({ idTest, duration, initialTestResult }) => {
+const Writing = ({
+  idTest,
+  duration,
+  initialTestResult,
+  forceSubmitRef,
+  onExamFinished,
+}) => {
   const { user } = useAuth();
   const navigate = useNavigate();
 
@@ -399,7 +405,9 @@ const Writing = ({ idTest, duration, initialTestResult }) => {
 
         setSubmissionResults(submissionResults);
         setResultModalOpen(true);
+        onExamFinished?.();
       } else {
+        onExamFinished?.();
         message.success("Nộp bài thành công!");
         navigate("/");
       }
@@ -416,6 +424,16 @@ const Writing = ({ idTest, duration, initialTestResult }) => {
     setResultModalOpen(false);
     navigate("/");
   };
+
+  useEffect(() => {
+    if (!forceSubmitRef) return undefined;
+    forceSubmitRef.current = () => {
+      handleSubmit(true);
+    };
+    return () => {
+      forceSubmitRef.current = null;
+    };
+  });
 
   // === LOADING UI KHI ĐANG FETCH TASKS ===
   if (isLoadingTasks) {

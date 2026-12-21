@@ -14,6 +14,7 @@ import {
   toMagicpathShape,
   buildAnswersMapForMagicpath,
 } from "@/services/magicpathAdapter";
+import ExamSecurityGate from "@/components/test/security/ExamSecurityGate";
 
 // Code cũ — giữ cho teacher preview + review + Speaking fallback
 const Listening = lazy(() => import("@/components/test/type/listening"));
@@ -56,11 +57,14 @@ const DoTest = () => {
   const state = location.state || {};
   const initialTestResult = state.initialTestResult;
   const explicitAttemptId = searchParams.get("attempt");
+  const queryIdTest = searchParams.get("idTest");
   const attemptId = explicitAttemptId || initialTestResult?.idTestResult || initialTestResult?.id;
-  const testHint = state.idTest || routeId;
+  const testHint = state.idTest || queryIdTest || routeId;
   const initialReview = !explicitAttemptId && Boolean(initialTestResult?.finishedAt);
   const viewerId = user?.idUser;
   const startingRef = useRef(null);
+  const forceSubmitRef = useRef(null);
+  const [examFinished, setExamFinished] = useState(false);
   const [loaded, setLoaded] = useState(null);
   const [error, setError] = useState(null);
   const loadKey = JSON.stringify([attemptId, testHint, viewerId, previewMode, initialReview]);
@@ -154,6 +158,7 @@ const DoTest = () => {
   }, [userAnswers]);
 
   const handleSubmitSuccess = (result) => {
+    setExamFinished(true);
     const id = result?.idTestResult || result?.id || testResultId;
     if (id) {
       navigate(`/test/review/${id}`, { replace: true });
@@ -214,39 +219,45 @@ const DoTest = () => {
     startedAt: attempt?.startedAt,
     userId: user?.idUser,
     onSubmitSuccess: handleSubmitSuccess,
+    forceSubmitRef,
   };
 
+  let screen = null;
   if (resolvedType === "LISTENING") {
-    return (
-      <Suspense fallback={<div className="text-center py-12"><Spin size="large" /></div>}>
-        <IELTSListeningTestScreen key={testResultId} {...commonProps} initialAnswers={initialAnswersForMagicpath} />
-      </Suspense>
+    screen = (
+      <IELTSListeningTestScreen key={testResultId} {...commonProps} initialAnswers={initialAnswersForMagicpath} />
     );
-  }
-  if (resolvedType === "READING") {
-    return (
-      <Suspense fallback={<div className="text-center py-12"><Spin size="large" /></div>}>
-        <IELTSReadingTestScreen key={testResultId} {...commonProps} initialAnswers={initialAnswersForMagicpath} />
-      </Suspense>
+  } else if (resolvedType === "READING") {
+    screen = (
+      <IELTSReadingTestScreen key={testResultId} {...commonProps} initialAnswers={initialAnswersForMagicpath} />
     );
-  }
-  if (resolvedType === "WRITING") {
-    return (
-      <Suspense fallback={<div className="text-center py-12"><Spin size="large" /></div>}>
-        <IELTSWritingTestScreen
-          key={testResultId}
-          {...commonProps}
-          writingTasks={writingTasks}
-          initialAnswers={initialAnswersForMagicpath}
-        />
-      </Suspense>
+  } else if (resolvedType === "WRITING") {
+    screen = (
+      <IELTSWritingTestScreen
+        key={testResultId}
+        {...commonProps}
+        writingTasks={writingTasks}
+        initialAnswers={initialAnswersForMagicpath}
+      />
     );
+  } else if (resolvedType === "SPEAKING") {
+    screen = <IELTSSpeakingTestScreen key={testResultId} {...commonProps} />;
   }
-  if (resolvedType === "SPEAKING") {
+
+  if (screen) {
     return (
-      <Suspense fallback={<div className="text-center py-12"><Spin size="large" /></div>}>
-        <IELTSSpeakingTestScreen key={testResultId} {...commonProps} />
-      </Suspense>
+      <ExamSecurityGate
+        skill={resolvedType}
+        enabled={!previewMode && !initialReview}
+        isSubmitted={examFinished}
+        onForceSubmit={() => {
+          forceSubmitRef.current?.();
+        }}
+      >
+        <Suspense fallback={<div className="text-center py-12"><Spin size="large" /></div>}>
+          {screen}
+        </Suspense>
+      </ExamSecurityGate>
     );
   }
   return (
