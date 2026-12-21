@@ -8,8 +8,7 @@ const NavbarAdmin = () => {
     <>
       <AppTopbar
         role="admin"
-        brand="Admin Console"
-        brandIcon="🛡️"
+        brand="Quản trị hệ thống"
         accent="emerald"
         onOpenProfile={() => setIsProfileModalOpen(true)}
       />
